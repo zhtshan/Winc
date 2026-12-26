@@ -146,6 +146,8 @@ impl Winc {
                 key
             }
         };
+        // 选中的是后台项目时先切过去。
+        self.switch_to(key);
         self.activate(key);
         if let Some(app) = self.by_key(key) {
             app.set_activation(token);

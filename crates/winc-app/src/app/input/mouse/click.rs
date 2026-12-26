@@ -336,14 +336,20 @@ impl App {
             }
         }
 
-        // 项目列表栏只响应左键单击：中键、右键和 `⌃` 单击不落到编辑区和文件树上。
-        if (button != MouseButton::Left || self.pointer.modifiers.control_key())
-            && matches!(
-                self.target_at(x, y),
-                Target::Project(_) | Target::ProjectList
-            )
-        {
-            return;
+        // 项目列表栏上中键、右键和 `⌃` 单击不落到编辑区和文件树上；右键和 `⌃` 单击项目行弹出
+        // 它的菜单。
+        if button != MouseButton::Left || self.pointer.modifiers.control_key() {
+            let at = match self.target_at(x, y) {
+                Target::Project(at) | Target::ProjectAdd(at) | Target::ProjectMore(at) => Some(at),
+                Target::ProjectList => None,
+                _ => Some(usize::MAX),
+            };
+            if at != Some(usize::MAX) {
+                if let Some(at) = at.filter(|_| button != MouseButton::Middle) {
+                    self.open_project_row_menu(at, false);
+                }
+                return;
+            }
         }
 
         // 终端网格上的中键、右键：程序要了鼠标时上报给它（左键在下面按部件分发时处理）。网格被
@@ -653,7 +659,9 @@ impl App {
             Target::TreeTool(tool) => self.run_tree_tool(tool),
             Target::TreeMore => self.open_tree_tools_menu(),
             Target::ProjectName => self.open_project_menu(),
-            Target::Project(at) => self.switch_project(at),
+            Target::Project(at) => self.press_project_row(at),
+            Target::ProjectAdd(at) => self.open_project_row_menu(at, true),
+            Target::ProjectMore(at) => self.open_project_row_menu(at, false),
             Target::ProjectList => {}
             Target::SidebarButton => self.toggle_sidebar(),
             Target::TabNav(forward) => self.navigate_history(forward),

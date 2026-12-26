@@ -14,7 +14,14 @@ pub fn project_row(list: Rect, at: usize) -> Rect {
     Rect::new(list.x + INSET, y, (list.w - 2.0 * INSET).max(0.0), TREE_ROW)
 }
 
-/// 返回点 (`x`, `y`) 处的项目行号。共有 `count` 个项目；超出卡片下沿的行不显示，也不能点击。
+/// 返回项目行 `row` 右端的「+」和「…」两个按钮。
+pub fn project_buttons(row: Rect) -> (Rect, Rect) {
+    let size = row.h;
+    let more = Rect::new(row.right() - size, row.y, size, size);
+    (Rect::new(more.x - size, row.y, size, size), more)
+}
+
+/// 返回点 (`x`, `y`) 处的行号。共有 `count` 行（项目和其下的终端）；超出卡片下沿的行不显示，也不能点击。
 pub fn project_at(list: Rect, count: usize, x: f32, y: f32) -> Option<usize> {
     (0..count)
         .map(|at| (at, project_row(list, at)))

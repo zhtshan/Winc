@@ -8,7 +8,7 @@ mod cursor;
 mod drag;
 mod regions;
 mod shortcut;
-mod target;
+pub(in crate::app) mod target;
 mod text_drag;
 
 use target::*;

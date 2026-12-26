@@ -333,6 +333,8 @@ impl App {
             Target::TreeTool(tool) => Hover::TreeTool(tool),
             Target::ProjectName => Hover::ProjectName,
             Target::Project(at) => Hover::Project(at),
+            Target::ProjectAdd(at) => Hover::ProjectAdd(at),
+            Target::ProjectMore(at) => Hover::ProjectMore(at),
             Target::SidebarButton => Hover::SidebarButton,
             Target::TabNav(forward) => Hover::TabNav(forward),
             Target::NewTab => Hover::NewTab,
@@ -586,9 +588,7 @@ impl App {
         }
         // 项目列表栏先于侧栏判断：侧栏收起的动画中其内容滑到这一列下面。顶栏一行仍拖动窗口。
         if l.projects.contains(x, y) && y >= TOP_BAR_END {
-            return self
-                .project_at(x, y)
-                .map_or(Target::ProjectList, Target::Project);
+            return self.project_target(x, y);
         }
         if self.hits.tree_more.is_some_and(|more| more.contains(x, y)) {
             return Target::TreeMore;
@@ -1289,7 +1289,7 @@ impl App {
 
 /// 窗口中某一点上最上层的可交互目标，见 [`App::target_at`]。
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Target {
+pub(in crate::app) enum Target {
     /// 在文件中查找的对话框中的部位。
     SearchDialog(crate::app::workspace::search_dialog::DialogPart),
     /// 辅助栏的「搜索」标签中的部位。
@@ -1336,6 +1336,10 @@ pub(super) enum Target {
     ProjectName,
     /// 项目列表栏中的一行，参数为行号。
     Project(usize),
+    /// 项目行上的「+」。
+    ProjectAdd(usize),
+    /// 项目行上的「…」。
+    ProjectMore(usize),
     /// 项目列表栏中顶栏以下的空白处。
     ProjectList,
     SidebarButton,
@@ -1472,7 +1476,7 @@ fn scrollbar_grab(pos: f32, start: f32, len: f32) -> f32 {
 
 /// Markdown 预览正文区域悬停时附带的提示目标。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::app::input::mouse) enum MarkdownTip {
+pub(in crate::app) enum MarkdownTip {
     /// 可编辑的预览中鼠标下的链接（单击放置光标，`⌘`/`Ctrl` 单击才打开）。
     Link(usize),
     /// 带有 `title` 属性的图片。

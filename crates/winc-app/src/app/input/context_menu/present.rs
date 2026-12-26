@@ -350,6 +350,11 @@ impl App {
                 let global = host && self.host_overrides(false, id);
                 tool_menu(task, id, auto, global, install, removal)
             }
+            MenuTarget::ProjectAdd(_) => vec![MenuEntry::Item(
+                MenuCommand::ProjectNewTerminal,
+                self.terminal_enabled(),
+            )],
+            MenuTarget::ProjectRow(folder) => self.project_row_menu(folder),
             MenuTarget::Project => {
                 let root = self.session_path();
                 let current = root.and_then(|r| self.state.recent.iter().position(|p| p == r));

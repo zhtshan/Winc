@@ -324,3 +324,11 @@ menu-md-block-callout-tip = Tip
 menu-md-block-callout-important = Important
 menu-md-block-callout-warning = Warning
 menu-md-block-callout-caution = Caution
+
+menu-project-new-terminal = Terminal
+menu-project-new-window = Open Project in New Window
+menu-project-move-up = Move Up
+menu-project-move-down = Move Down
+menu-project-rename = Rename Project
+menu-project-remove = Remove
+menu-project-untitled-open = Save or close the untitled files first

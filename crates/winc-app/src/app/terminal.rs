@@ -698,13 +698,23 @@ impl App {
     /// 已弹出确认框或正在确认时返回真。用户确认后，由 [`UserEvent::TerminalQuit`] 继续处理
     /// 关闭请求 `request`；用户取消时不执行任何操作。
     pub(super) fn confirm_terminal_quit(&mut self, request: CloseRequest) -> bool {
+        self.confirm_terminal_quit_also(request, &[])
+    }
+
+    /// 同 [`App::confirm_terminal_quit`]，另把 `also`（随之一并关闭的后台项目中运行的程序）
+    /// 计入确认。
+    pub(super) fn confirm_terminal_quit_also(
+        &mut self,
+        request: CloseRequest,
+        also: &[String],
+    ) -> bool {
         if self.closing.confirming.is_some() {
             return true;
         }
         if self.config.terminal_confirm_close == Some(false) {
             return false;
         }
-        let busy: Vec<&str> = (self.terminal.all_tabs().flat_map(TermTab::panes))
+        let mut busy: Vec<&str> = (self.terminal.all_tabs().flat_map(TermTab::panes))
             .filter(|tab| match &request {
                 CloseRequest::Tabs(_, ids) => self
                     .terminal
@@ -715,6 +725,7 @@ impl App {
             })
             .filter_map(|t| t.busy())
             .collect();
+        busy.extend(also.iter().map(String::as_str));
         let (name, count) = match &busy[..] {
             [] => return false,
             &[one] => (Some(one), 1),
@@ -769,6 +780,17 @@ impl App {
             return true;
         }
         false
+    }
+
+    /// 正在运行的程序的名字。
+    pub(crate) fn busy_programs(&self) -> impl Iterator<Item = String> + '_ {
+        (self.terminal.all_tabs().flat_map(TermTab::panes))
+            .filter_map(|tab| tab.busy().map(str::to_owned))
+    }
+
+    /// 各终端标签的编号和名字。
+    pub(crate) fn terminal_names(&self) -> impl Iterator<Item = (u16, &str)> {
+        self.terminal.all_tabs().map(|tab| (tab.id, tab.label()))
     }
 
     /// 新建一个终端标签（⌘T），使用默认面板。面板上的新建按钮使用所在的停靠栏。

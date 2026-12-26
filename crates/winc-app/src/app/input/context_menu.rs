@@ -195,6 +195,18 @@ pub enum MenuCommand {
     RenameGroup,
     /// 为最近目录设置别名。
     RenameRecent,
+    /// 项目列表的「+」：在该项目中新建终端。
+    ProjectNewTerminal,
+    /// 在新窗口中打开项目列表中的项目。
+    ProjectNewWindow,
+    /// 项目列表中上移一位。
+    ProjectMoveUp,
+    /// 项目列表中下移一位。
+    ProjectMoveDown,
+    /// 重命名项目列表中的项目。
+    ProjectRename,
+    /// 从项目列表中移除。
+    ProjectRemove,
     /// 置顶（`true`）或取消置顶右键点击的最近目录。
     PinRecent(bool),
     /// 打开右键点击的最近条目。

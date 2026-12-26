@@ -442,6 +442,88 @@ fn switching_projects_keeps_the_background_project_as_it_was() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
+/// 经「…」菜单移除后台项目：从列表去掉并关闭它，当前项目继续显示，磁盘上的文件保留。
+#[test]
+fn removing_a_background_project_keeps_the_current_one_and_the_files() {
+    let (mut winc, first, a, b) = two_projects("windows-remove-project");
+    click_project(&mut winc, first, 1);
+    let second = winc.keys()[1];
+    click_project(&mut winc, second, 0);
+
+    let app = winc.app(first);
+    let row = winc_layout::project_row(app.layout.projects, 1);
+    let (_, more) = winc_layout::project_buttons(row);
+    click(app, (more.x + more.w / 2.0, more.y + more.h / 2.0));
+    app.run_menu_command(MenuCommand::ProjectRemove);
+    // 一次处理请求、关闭目录，下一次完成移除。
+    winc.settle_for_test();
+    winc.settle_for_test();
+
+    assert_eq!(winc.keys(), [first]);
+    let app = winc.app(first);
+    let src = a.join("src");
+    assert_eq!(app.state.projects, std::slice::from_ref(&src));
+    assert_eq!(app.editor.root(), Some(src.as_path()));
+    assert!(app.frame.renderer.is_some());
+    assert!(b.join("src/main.rs").exists());
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+/// 后台项目中有程序运行时退出：先把它切到前台，确认框才有窗口可显示。
+#[test]
+fn quitting_brings_a_busy_background_project_to_the_front() {
+    let (mut winc, first, a, b) = two_projects("windows-quit-busy-project");
+    super::terminal::show_terminal(winc.app(first), "");
+    winc.app(first).terminal.tabs[0].process = "vim".into();
+    click_project(&mut winc, first, 1);
+    let second = winc.keys()[1];
+    assert!(winc.app(first).frame.renderer.is_none());
+
+    winc.app(second).request_quit();
+    winc.settle_for_test();
+
+    assert!(winc.app(first).frame.renderer.is_some());
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+/// 关闭了热退出时退出：后台项目中未保存的内容要询问，先切到前台。
+#[test]
+fn quitting_asks_about_unsaved_changes_in_a_background_project() {
+    let (mut winc, first, a, b) = two_projects("windows-quit-unsaved-project");
+    winc.app(first).config.hot_exit = Some(false);
+    winc.app(first).run(Command::Insert("// 未保存\n".into()));
+    click_project(&mut winc, first, 1);
+    let second = winc.keys()[1];
+
+    winc.app(second).request_quit();
+    winc.settle_for_test();
+
+    assert!(winc.app(first).frame.renderer.is_some());
+    assert!(winc.app(first).awaits_save_choice());
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+/// 关闭窗口时后台项目一并关闭。其他平台上关闭最后一个窗口即退出，走退出流程。
+#[cfg(target_os = "macos")]
+#[test]
+fn closing_the_window_also_closes_background_projects() {
+    let (mut winc, first, a, b) = two_projects("windows-close-with-projects");
+    click_project(&mut winc, first, 1);
+    let second = winc.keys()[1];
+
+    winc.app(second).request_close_window();
+    winc.settle_for_test();
+    winc.settle_for_test();
+
+    assert_eq!(winc.keys(), [second]);
+    assert!(winc.app(second).window.hidden);
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
 /// 项目列表栏与侧栏、终端面板、插件面板同时打开时的布局截图。
 #[test]
 #[ignore = "只用于截图"]
@@ -450,6 +532,8 @@ fn project_list_beside_every_panel() {
     let app = winc.app(key);
     shoot(app, "project-list");
     super::terminal::show_terminal(app, "$ cargo test\r\n");
+    winc.settle_for_test();
+    let app = winc.app(key);
     app.plugins = Some(Box::default());
     app.code_fake_file_page("acme.panel", "chat", &[]);
     app.fake_panel_page("acme.panel");
@@ -458,6 +542,10 @@ fn project_list_beside_every_panel() {
     app.toggle_sidebar();
     app.relayout();
     shoot(app, "project-list-sidebar-closed");
+    let row = winc_layout::project_row(app.layout.projects, 0);
+    let (_, more) = winc_layout::project_buttons(row);
+    click(app, (more.x + more.w / 2.0, more.y + more.h / 2.0));
+    shoot(app, "project-list-menu");
     let _ = std::fs::remove_dir_all(&a);
     let _ = std::fs::remove_dir_all(&b);
 }

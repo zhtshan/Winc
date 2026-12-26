@@ -290,6 +290,8 @@ impl App {
                 key: None,
                 shared: Default::default(),
                 lists_projects: false,
+                projects: Vec::new(),
+                has_background: false,
             },
             opening: crate::app::lifecycle::Opening {
                 cascade: None,

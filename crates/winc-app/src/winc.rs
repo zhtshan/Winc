@@ -9,6 +9,7 @@ mod launch;
 mod plugin_runs;
 mod plugin_watch;
 mod projects;
+pub use projects::ProjectRequest;
 mod quit;
 mod settings;
 mod shared;
@@ -138,8 +139,8 @@ pub enum Request {
     MoveTabs(WindowKey, WindowKey, Vec<MovingTab>),
     /// 启动时为上次开着的目录新建窗口：用该目录记下的大小和位置，不相对当前窗口错开。
     RestoreWindow(PathBuf),
-    /// 在窗口 `.0` 所在的系统窗口中显示项目 `.1`（项目列表栏中点击的一行）。
-    ShowProject(WindowKey, PathBuf),
+    /// 项目列表栏发起的操作，见 [`projects`]。
+    Project(projects::ProjectRequest),
     /// 把窗口 `.0` 切到前台；有激活令牌 `.1` 时凭它切换（Wayland）。
     Focus(WindowKey, Option<String>),
     /// 窗口 `.0` 修改了最近列表（见 `App::change_recent`）：其他窗口做同样的修改。
@@ -496,6 +497,7 @@ impl Winc {
     fn settle(&mut self) -> (Vec<Request>, bool) {
         self.deliver_lsp();
         self.sync_config();
+        self.settle_projects();
         self.drop_closed();
         for slot in &mut self.windows {
             slot.app.finish_waiting();
@@ -572,15 +574,18 @@ impl Winc {
                 }
                 false
             }
-            Request::ShowProject(from, folder) => {
-                switches.push((*from, folder.clone()));
+            Request::Project(request) => {
+                switches.push(request.clone());
                 false
             }
             _ => true,
         });
-        for (from, folder) in switches {
-            requests.extend(self.show_project(from, folder));
+        for request in switches {
+            requests.extend(self.project_request(request));
         }
+        // 不需要确认的操作在上面已经完成一半，这里接着做完，不等下一个事件。
+        self.settle_projects();
+        self.sync_project_views();
         requests.extend(dropped.map(|key| Request::Focus(key, None)));
         self.flush_plugin_fs_ops();
         // 启动时恢复的窗口经请求建立：请求都做完后再记，不会只记下一部分窗口。
@@ -651,9 +656,11 @@ impl Winc {
     /// 关掉之前目录的现场、未保存内容的备份都已记下，语言服务器的关闭握手由各窗口共用的
     /// [`Shared::lsp`] 完成。
     fn drop_closed(&mut self) {
-        // 独立设置窗口关闭后总是直接移除，不留在隐藏槽位里。
-        self.windows
-            .retain(|slot| !(slot.app.is_settings_window() && slot.app.window.hidden));
+        // 独立设置窗口关闭后总是直接移除，不留在隐藏槽位里；已经关闭的后台项目同样移除。
+        self.windows.retain(|slot| {
+            let closed = slot.app.window.hidden;
+            !(closed && (slot.app.is_settings_window() || !slot.shown))
+        });
         if self
             .windows
             .iter()
@@ -835,7 +842,7 @@ impl Winc {
                     | Request::Moved(..)
                     | Request::DragOver(..)
                     | Request::DropOn(..)
-                    | Request::ShowProject(..) => {}
+                    | Request::Project(..) => {}
                 }
             }
         }
@@ -862,6 +869,7 @@ impl Winc {
                 key
             }
         };
+        self.switch_to(key);
         self.activate(key);
         if let Some(app) = self.by_key(key) {
             app.set_activation(token);
@@ -971,6 +979,7 @@ impl Winc {
             .as_ref()
             .and_then(|f| self.shared.window_with(f, None))
         {
+            self.switch_to(key);
             if let Some(app) = self.by_key(key) {
                 app.set_activation(token);
                 app.raise();

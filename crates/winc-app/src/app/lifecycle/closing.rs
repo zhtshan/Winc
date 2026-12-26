@@ -232,12 +232,51 @@ impl App {
     /// 询问。窗口关闭后其中的终端随之结束，有程序在运行时先确认。
     fn close_window_confirmed(&mut self) {
         if self.link.shared.others() || !self.last_window_quits() {
-            if !self.confirm_terminal_quit(CloseRequest::CloseWindow) {
+            // 有后台项目时由应用层收集其中运行的程序，一并确认。
+            if let Some(key) = self.link.key.filter(|_| self.link.has_background) {
+                let request = crate::winc::ProjectRequest::CloseWindow(key);
+                self.link
+                    .shared
+                    .request(crate::winc::Request::Project(request));
+            } else if !self.confirm_terminal_quit(CloseRequest::CloseWindow) {
                 self.request_close(CloseRequest::CloseWindow);
             }
         } else {
             self.request_quit();
         }
+    }
+
+    /// 关闭带有后台项目的窗口；`busy` 是后台项目中运行的程序，与本项目的一并确认。
+    pub(crate) fn close_window_group(&mut self, busy: &[String]) {
+        self.closing.close_group = true;
+        if !self.confirm_terminal_quit_also(CloseRequest::CloseWindow, busy) {
+            self.request_close(CloseRequest::CloseWindow);
+        }
+    }
+
+    /// 随系统窗口关闭后台项目：未保存的内容写入备份，终端结束。已经确认过运行中的程序。
+    pub(crate) fn close_background_project(&mut self) {
+        self.request_close(CloseRequest::CloseWindow);
+    }
+
+    /// 是否在等用户回答要不要保存。
+    pub(crate) fn awaits_save_choice(&self) -> bool {
+        self.closing.prompt.is_some()
+    }
+
+    /// 后台项目取得窗口后补弹保存提示框：此前没有窗口，没有弹出。窗口已经隐藏时先显示。
+    pub(crate) fn present_save_choice(&mut self) {
+        if self.window.handle.is_some() {
+            self.show_window();
+        }
+        self.show_save_prompt();
+    }
+
+    /// 关闭时是否要逐个询问未保存的内容：关闭了热退出且有修改，或有未保存的插件页面。
+    pub(crate) fn asks_before_closing(&self) -> bool {
+        self.dirty_plugin_pages().next().is_some()
+            || self.config.hot_exit == Some(false)
+                && self.editor.documents.iter().any(Document::is_dirty)
     }
 
     /// 退出还没有结果：正在问要不要保存、在等另存为面板、在为关闭而格式化，或者在问要不要
@@ -1365,6 +1404,10 @@ pub struct Closing {
     pub(crate) prompt: Option<SavePrompt>,
     /// 已选择「保存」、正在等待另存为面板：保存完成后继续处理余下的步骤。
     pub(crate) continuation: Option<SavePrompt>,
+    /// 正在从项目列表移除的项目：本项目的目录关闭后由应用层从列表中去掉。
+    pub(crate) removing: Option<PathBuf>,
+    /// 正在连同后台项目关闭系统窗口。
+    pub(crate) close_group: bool,
     /// 正在确认关闭（关闭前确认，或结束终端中运行的程序）时，确认后要执行的关闭（退出或
     /// 关闭窗口）。
     ///

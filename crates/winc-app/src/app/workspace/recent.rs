@@ -132,12 +132,18 @@ pub enum RecentChange {
     Alias(PathBuf, String),
     /// 置顶（`.1` 为真）或取消置顶目录（`.0`）。
     Pin(PathBuf, bool),
+    /// 从项目列表中移除一个目录。
+    RemoveProject(PathBuf),
+    /// 把项目列表中的目录（`.0`）上移（`.1` 为真）或下移一位。
+    MoveProject(PathBuf, bool),
 }
 
 impl RecentChange {
     fn apply(&self, state: &mut State) {
         match self {
             Self::Clear => state.clear_recent(),
+            Self::RemoveProject(folder) => state.remove_project(folder),
+            Self::MoveProject(folder, up) => state.move_project(folder, *up),
             Self::Folder(path) => state.remove_recent_folder(path),
             Self::File(path) => state.forget_file(path),
             Self::Alias(path, name) => state.set_recent_alias(path, name),
@@ -188,7 +194,7 @@ impl App {
 
     /// 执行对最近列表的修改 `change` 并写入状态文件，再转给其他窗口（见
     /// [`Self::receive_recent_change`]）。
-    pub(super) fn change_recent(&mut self, change: RecentChange) {
+    pub(crate) fn change_recent(&mut self, change: RecentChange) {
         self.drop_pending_recent(&change);
         let local = change.clone();
         self.update_state(move |state| local.apply(state));
@@ -211,7 +217,11 @@ impl App {
         match change {
             RecentChange::Clear => pending.clear(),
             RecentChange::File(file) => pending.retain(|(path, _)| path != file),
-            RecentChange::Folder(_) | RecentChange::Alias(..) | RecentChange::Pin(..) => {}
+            RecentChange::Folder(_)
+            | RecentChange::Alias(..)
+            | RecentChange::Pin(..)
+            | RecentChange::RemoveProject(_)
+            | RecentChange::MoveProject(..) => {}
         }
     }
 

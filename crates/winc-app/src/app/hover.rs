@@ -29,6 +29,10 @@ pub enum Hover {
     ProjectName,
     /// 项目列表栏中的一行，参数为行号。
     Project(usize),
+    /// 项目列表中第几行的「+」。
+    ProjectAdd(usize),
+    /// 项目列表中第几行的「…」。
+    ProjectMore(usize),
     SidebarButton,
     /// 标签栏最左端的「后退」（`false`）或「前进」（`true`）按钮。
     TabNav(bool),

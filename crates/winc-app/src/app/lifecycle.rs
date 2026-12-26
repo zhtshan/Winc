@@ -200,4 +200,8 @@ pub(crate) struct AppLink {
     pub(crate) shared: std::rc::Rc<crate::winc::Shared>,
     /// 本窗口是否显示项目列表栏：应用层能新建项目时显示，临时打开和测量时不显示。
     pub(crate) lists_projects: bool,
+    /// 各已建立项目的终端，供项目列表显示，由应用层刷新。
+    pub(crate) projects: Vec<crate::app::workspace::project_list::ProjectView>,
+    /// 同一系统窗口中是否还有后台项目：关闭窗口时须一并处理。
+    pub(crate) has_background: bool,
 }

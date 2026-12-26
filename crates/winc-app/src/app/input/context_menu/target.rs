@@ -55,6 +55,10 @@ pub enum MenuTarget {
     Blame(Box<crate::app::git::blame::BlamedLine>),
     /// 侧栏顶部的项目名。
     Project,
+    /// 项目列表中一个项目的「+」。
+    ProjectAdd(PathBuf),
+    /// 项目列表中的一个项目（「…」和右键）。
+    ProjectRow(PathBuf),
     /// 最近目录或文件的一行。
     Recent(PathBuf, bool),
     /// 设置的格式化页中格式化工具（修复工具）一组下面的「添加语言…」。

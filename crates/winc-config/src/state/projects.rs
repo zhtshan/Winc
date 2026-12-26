@@ -17,6 +17,17 @@ impl State {
         self.projects.retain(|path| path != folder);
     }
 
+    /// 把 `folder` 在项目列表中上移（`up` 为真）或下移一位；已在两端或不在列表中时不改动。
+    pub fn move_project(&mut self, folder: &Path, up: bool) {
+        let Some(at) = self.projects.iter().position(|path| path == folder) else {
+            return;
+        };
+        let to = if up { at.checked_sub(1) } else { Some(at + 1) };
+        if let Some(to) = to.filter(|&to| to < self.projects.len()) {
+            self.projects.swap(at, to);
+        }
+    }
+
     /// 把列表中的 `from` 原位换成 `to`（目录另存为项目文件）；`from` 不在列表中时只加入 `to`。
     pub fn replace_project(&mut self, from: &Path, to: &Path) {
         match self.projects.iter().position(|path| path == from) {

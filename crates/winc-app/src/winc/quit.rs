@@ -165,6 +165,13 @@ impl Winc {
     /// 该窗口正在进行其他询问（例如关闭标签时的保存确认）时，退出请求不会打断该询问，
     /// 记为推迟。
     fn ask_to_quit(&mut self, key: WindowKey) {
+        // 后台项目没有系统窗口，弹不出确认框：需要确认的先切到前台。
+        let needs_window = |app: &mut crate::app::App| {
+            app.terminal_busy() || app.dirty_plugin_pages().next().is_some()
+        };
+        if self.by_key(key).is_some_and(needs_window) {
+            self.switch_to(key);
+        }
         let deferred = self.by_key(key).is_some_and(|app| {
             app.request_quit();
             !app.closing.quit_requested && app.closing_pending() && !app.quit_pending()
@@ -172,6 +179,7 @@ impl Winc {
         if let Some(quitting) = &mut self.quitting {
             quitting.asking = Some(Asking { key, deferred });
         }
+        self.present_background_prompt(key);
     }
 
     /// 终止退出流程：已经同意退出的窗口保持打开，标签不关闭，备份继续写入。

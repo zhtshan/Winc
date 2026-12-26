@@ -314,3 +314,11 @@ menu-md-block-callout-tip = 技巧
 menu-md-block-callout-important = 重要
 menu-md-block-callout-warning = 警告
 menu-md-block-callout-caution = 注意
+
+menu-project-new-terminal = 终端
+menu-project-new-window = 在新窗口中打开项目
+menu-project-move-up = 上移
+menu-project-move-down = 下移
+menu-project-rename = 重命名项目
+menu-project-remove = 移除
+menu-project-untitled-open = 请先保存或关闭未命名的文件
