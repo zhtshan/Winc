@@ -340,7 +340,10 @@ impl App {
         // 它的菜单。
         if button != MouseButton::Left || self.pointer.modifiers.control_key() {
             let at = match self.target_at(x, y) {
-                Target::Project(at) | Target::ProjectAdd(at) | Target::ProjectMore(at) => Some(at),
+                Target::Project(at)
+                | Target::ProjectAdd(at)
+                | Target::ProjectMore(at)
+                | Target::ProjectClose(at) => Some(at),
                 Target::ProjectList => None,
                 _ => Some(usize::MAX),
             };
@@ -659,7 +662,16 @@ impl App {
             Target::TreeTool(tool) => self.run_tree_tool(tool),
             Target::TreeMore => self.open_tree_tools_menu(),
             Target::ProjectName => self.open_project_menu(),
-            Target::Project(at) => self.press_project_row(at),
+            Target::Project(at) | Target::ProjectClose(at) if self.renaming_project_row(at) => {
+                self.set_focus(Focus::TerminalRename);
+                self.click_field(x, y);
+                self.request_redraw();
+            }
+            Target::Project(at) => {
+                let double = self.click_count(x, y) == 2;
+                self.press_project_row(at, double);
+            }
+            Target::ProjectClose(at) => self.close_project_row(at),
             Target::ProjectAdd(at) => self.open_project_row_menu(at, true),
             Target::ProjectMore(at) => self.open_project_row_menu(at, false),
             Target::ProjectList => {}

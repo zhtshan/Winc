@@ -290,6 +290,8 @@ pub(crate) struct TerminalPanel {
     pub find: Option<TermFind>,
     /// 正在改名字的标签（编号）和标签上的输入框。
     pub rename: Option<(u16, crate::field::TextField)>,
+    /// 输入框画在项目列表栏里，终端面板上仍显示名字。
+    pub rename_in_list: bool,
     /// 上一次上报鼠标时在哪一格（同一格里移动不重复报）。
     last_mouse_cell: Option<(u16, u16)>,
     /// F8 在报错之间跳。
@@ -365,7 +367,7 @@ impl TerminalPanel {
     }
 
     /// 编号为 `id` 的终端所在的标签（含拆分出的终端）。
-    fn index_of(&self, id: u16) -> Option<usize> {
+    pub(super) fn index_of(&self, id: u16) -> Option<usize> {
         (self.tabs.iter()).position(|t| t.panes().any(|pane| pane.id == id))
     }
 
@@ -788,9 +790,26 @@ impl App {
             .filter_map(|tab| tab.busy().map(str::to_owned))
     }
 
-    /// 各终端标签的编号和名字。
-    pub(crate) fn terminal_names(&self) -> impl Iterator<Item = (u16, &str)> {
-        self.terminal.all_tabs().map(|tab| (tab.id, tab.label()))
+    /// 各终端标签的编号、名字，和其中是否有程序在运行。
+    pub(crate) fn terminal_rows(&self) -> impl Iterator<Item = (u16, &str, bool)> {
+        (self.terminal.all_tabs())
+            .map(|tab| (tab.id, tab.label(), tab.panes().any(|p| p.busy().is_some())))
+    }
+
+    /// 关闭编号为 `id` 的终端标签前是否要先向用户确认。
+    pub(crate) fn terminal_close_asks(&self, id: u16) -> bool {
+        self.config.terminal_confirm_close != Some(false)
+            && (self.terminal.all_tabs())
+                .any(|tab| tab.id == id && tab.panes().any(|p| p.busy().is_some()))
+    }
+
+    /// 关闭编号为 `id` 的终端标签；有程序在运行时先确认。
+    pub(crate) fn close_terminal_by_id(&mut self, id: u16) {
+        let Some(tab) = self.terminal.all_tabs().find(|tab| tab.id == id) else {
+            return;
+        };
+        let busy = tab.panes().find_map(TermTab::busy).map(str::to_owned);
+        self.confirm_terminal_close(id, busy, true);
     }
 
     /// 新建一个终端标签（⌘T），使用默认面板。面板上的新建按钮使用所在的停靠栏。

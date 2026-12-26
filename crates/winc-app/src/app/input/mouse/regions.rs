@@ -620,7 +620,10 @@ impl App {
             (Focus::TabRename, shown, field)
         });
         let rename = self.terminal.rename.as_ref().map(|(id, field)| {
-            let shown = if let Some(document) = self.terminal.editor_document() {
+            let shown = if self.terminal.rename_in_list {
+                self.project_at(x, y)
+                    .is_some_and(|at| self.renaming_project_row(at))
+            } else if let Some(document) = self.terminal.editor_document() {
                 self.editor.active().is_some_and(|doc| doc.id == document)
                     && self.terminal.tab().is_some_and(|tab| tab.id == *id)
                     && self.hits.tabs.iter().any(|hit| {

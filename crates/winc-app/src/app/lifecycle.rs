@@ -204,4 +204,6 @@ pub(crate) struct AppLink {
     pub(crate) projects: Vec<crate::app::workspace::project_list::ProjectView>,
     /// 同一系统窗口中是否还有后台项目：关闭窗口时须一并处理。
     pub(crate) has_background: bool,
+    /// 项目列表运行状态图标下一次重绘的时刻；没有运行中的终端时为 `None`。
+    pub(crate) spin_due: Option<std::time::Instant>,
 }

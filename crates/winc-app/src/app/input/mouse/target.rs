@@ -335,6 +335,7 @@ impl App {
             Target::Project(at) => Hover::Project(at),
             Target::ProjectAdd(at) => Hover::ProjectAdd(at),
             Target::ProjectMore(at) => Hover::ProjectMore(at),
+            Target::ProjectClose(at) => Hover::ProjectClose(at),
             Target::SidebarButton => Hover::SidebarButton,
             Target::TabNav(forward) => Hover::TabNav(forward),
             Target::NewTab => Hover::NewTab,
@@ -695,6 +696,7 @@ impl App {
             return Target::GitPanel(crate::app::git::panel::PanelHit::ToPanel);
         }
         if self.field_at(x, y) == Some(Focus::TerminalRename)
+            && !self.terminal.rename_in_list
             && self.editor.active().is_some_and(|doc| doc.terminal)
         {
             return Target::TerminalHeader(crate::app::terminal::HeaderHit::Tab(
@@ -1340,6 +1342,8 @@ pub(in crate::app) enum Target {
     ProjectAdd(usize),
     /// 项目行上的「…」。
     ProjectMore(usize),
+    /// 终端行上的「×」。
+    ProjectClose(usize),
     /// 项目列表栏中顶栏以下的空白处。
     ProjectList,
     SidebarButton,

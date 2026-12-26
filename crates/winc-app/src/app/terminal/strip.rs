@@ -322,6 +322,7 @@ impl App {
         field.set_text(tab.label());
         field.select_all();
         self.terminal.rename = Some((tab.id, field));
+        self.terminal.rename_in_list = false;
         self.terminal.strip.drag = None;
         self.activate_terminal_tab(index);
         self.ime.field_preedit.clear();

@@ -1117,6 +1117,7 @@ impl App {
         let copying = self.copy_tick(now);
         earliest(&mut wake, copying);
         earliest(&mut wake, self.code_tick(now));
+        earliest(&mut wake, self.project_spin_tick(now));
         if self.git_trust_due() {
             self.check_git_trust();
         }

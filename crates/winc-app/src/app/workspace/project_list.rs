@@ -1,5 +1,7 @@
 //! 项目列表栏：是否显示、各行的内容、点击和行上的菜单。几何见 `winc_layout::project_row`。
 
+use std::time::{Duration, Instant};
+
 use winc_layout::PROJECT_LIST_WIDTH;
 
 use super::*;
@@ -12,17 +14,29 @@ use crate::winc::ProjectRequest;
 pub(crate) struct ProjectView {
     /// 项目的目录或项目文件。
     pub folder: PathBuf,
-    /// 各终端的编号和名字。
-    pub terminals: Vec<(u16, String)>,
+    /// 各终端。
+    pub terminals: Vec<ProjectTerminal>,
 }
+
+/// 项目列表中列出的一个终端。编号只在所属项目内唯一。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ProjectTerminal {
+    pub id: u16,
+    pub name: String,
+    /// 是否有程序在运行。
+    pub busy: bool,
+}
+
+/// 列表中运行状态图标两帧的间隔。长时间运行的程序会持续重绘，间隔取得比动画帧长。
+const SPIN_FRAME: Duration = Duration::from_millis(80);
 
 /// 项目列表中的一行。
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum ProjectRow<'a> {
     /// 项目。
     Project(&'a Path),
-    /// 项目下的一个终端：项目、编号、名字。
-    Terminal(&'a Path, u16, &'a str),
+    /// 项目下的一个终端。
+    Terminal(&'a Path, &'a ProjectTerminal),
 }
 
 impl App {
@@ -42,8 +56,7 @@ impl App {
         self.state.projects.iter().flat_map(|folder| {
             let view = self.link.projects.iter().find(|v| v.folder == *folder);
             let terminals = view.into_iter().flat_map(|v| &v.terminals);
-            let terminals =
-                terminals.map(move |(id, name)| ProjectRow::Terminal(folder, *id, name.as_str()));
+            let terminals = terminals.map(move |t| ProjectRow::Terminal(folder, t));
             std::iter::once(ProjectRow::Project(folder)).chain(terminals)
         })
     }
@@ -64,25 +77,95 @@ impl App {
         match self.project_rows().nth(at) {
             Some(ProjectRow::Project(_)) if plus.contains(x, y) => Target::ProjectAdd(at),
             Some(ProjectRow::Project(_)) if more.contains(x, y) => Target::ProjectMore(at),
+            // 终端行的「×」与项目行的「…」位置相同。
+            Some(ProjectRow::Terminal(..)) if more.contains(x, y) => Target::ProjectClose(at),
             _ => Target::Project(at),
         }
     }
 
-    /// 点击第 `at` 行：项目行切换到该项目，终端行切换过去并聚焦该终端。
-    pub(crate) fn press_project_row(&mut self, at: usize) {
+    /// 点击第 `at` 行：项目行切换到该项目，终端行切换过去并聚焦该终端。`double` 为双击，
+    /// 当前项目的终端行改名字。
+    pub(crate) fn press_project_row(&mut self, at: usize, double: bool) {
         let Some(from) = self.link.key else {
             return;
         };
+        let own = match self.project_rows().nth(at) {
+            Some(ProjectRow::Terminal(folder, t)) if self.is_current(folder) => Some(t.id),
+            _ => None,
+        };
+        if double && let Some(id) = own {
+            self.rename_project_terminal(id);
+            return;
+        }
         let request = match self.project_rows().nth(at) {
             Some(ProjectRow::Project(folder)) if self.session_path() != Some(folder) => {
                 ProjectRequest::Show(from, folder.to_path_buf())
             }
-            Some(ProjectRow::Terminal(folder, id, _)) => {
-                ProjectRequest::Terminal(from, folder.to_path_buf(), Some(id))
+            Some(ProjectRow::Terminal(folder, t)) => {
+                ProjectRequest::Terminal(from, folder.to_path_buf(), Some(t.id))
             }
             _ => return,
         };
         self.request_project(request);
+    }
+
+    fn is_current(&self, folder: &Path) -> bool {
+        self.session_path() == Some(folder)
+    }
+
+    /// 点击第 `at` 行的「×」：关闭该终端。
+    pub(crate) fn close_project_row(&mut self, at: usize) {
+        let Some(from) = self.link.key else {
+            return;
+        };
+        let Some(ProjectRow::Terminal(folder, t)) = self.project_rows().nth(at) else {
+            return;
+        };
+        let request = ProjectRequest::CloseTerminal(from, folder.to_path_buf(), t.id);
+        self.request_project(request);
+    }
+
+    /// 在项目列表中给本项目的终端 `id` 改名字。
+    fn rename_project_terminal(&mut self, id: u16) {
+        if self.activate_terminal_menu_target(id).is_none() {
+            return;
+        }
+        if let Some(index) = self.terminal.index_of(id) {
+            self.open_terminal_rename(index);
+            self.terminal.rename_in_list = true;
+        }
+    }
+
+    /// 第 `at` 行正在项目列表中改名字时返回 `true`。
+    pub(crate) fn renaming_project_row(&self, at: usize) -> bool {
+        let Some(ProjectRow::Terminal(folder, t)) = self.project_rows().nth(at) else {
+            return false;
+        };
+        self.terminal.rename_in_list
+            && self.is_current(folder)
+            && self
+                .terminal
+                .rename
+                .as_ref()
+                .is_some_and(|(id, _)| *id == t.id)
+    }
+
+    /// 列表中有运行中的终端时按 [`SPIN_FRAME`] 重绘，返回下一次要醒来的时刻。
+    pub(crate) fn project_spin_tick(&mut self, now: Instant) -> Option<Instant> {
+        let spinning = self.window.handle.is_some()
+            && self.layout.projects.w > 0.0
+            && self
+                .project_rows()
+                .any(|row| matches!(row, ProjectRow::Terminal(_, t) if t.busy));
+        if !spinning {
+            self.link.spin_due = None;
+            return None;
+        }
+        if self.link.spin_due.is_none_or(|due| now >= due) {
+            self.link.spin_due = Some(now + SPIN_FRAME);
+            self.request_redraw();
+        }
+        self.link.spin_due
     }
 
     /// 在第 `at` 行弹出项目的菜单：`add` 为「+」的新建菜单，否则是「…」和右键的菜单。终端行

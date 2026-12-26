@@ -292,6 +292,7 @@ impl App {
                 lists_projects: false,
                 projects: Vec::new(),
                 has_background: false,
+                spin_due: None,
             },
             opening: crate::app::lifecycle::Opening {
                 cascade: None,

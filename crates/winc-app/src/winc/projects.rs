@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use super::{Recipient, Request, Slot, UserEvent, Winc, WindowKey};
 use crate::app::RecentChange;
-use crate::app::workspace::project_list::ProjectView;
+use crate::app::workspace::project_list::{ProjectTerminal, ProjectView};
 
 /// 项目列表栏发起的操作。第一项是发起的项目。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub enum ProjectRequest {
     Show(WindowKey, PathBuf),
     /// 显示项目并切到编号指定的终端；没有编号时新建一个。
     Terminal(WindowKey, PathBuf, Option<u16>),
+    /// 关闭项目中编号指定的终端。
+    CloseTerminal(WindowKey, PathBuf, u16),
     /// 从列表中移除项目。
     Remove(WindowKey, PathBuf),
     /// 关闭系统窗口，含组内的后台项目。
@@ -32,6 +34,9 @@ impl Winc {
         match request {
             ProjectRequest::Show(from, folder) => self.show_project(from, folder),
             ProjectRequest::Terminal(from, folder, id) => self.project_terminal(from, folder, id),
+            ProjectRequest::CloseTerminal(from, folder, id) => {
+                self.close_project_terminal(from, folder, id)
+            }
             ProjectRequest::Remove(from, folder) => self.remove_project(from, folder),
             ProjectRequest::CloseWindow(key) => {
                 self.close_group(key);
@@ -55,6 +60,28 @@ impl Winc {
             Some(_) => return request,
         };
         self.by_key(key)?.show_project_terminal(id);
+        request
+    }
+
+    /// 关闭项目的终端。需要确认时先切到该项目：后台项目没有窗口，弹不出确认框。
+    fn close_project_terminal(
+        &mut self,
+        from: WindowKey,
+        folder: PathBuf,
+        id: u16,
+    ) -> Option<Request> {
+        let key = self.project_window(&folder)?;
+        let app = self.by_key(key)?;
+        if !app.terminal_close_asks(id) {
+            app.close_terminal_by_id(id);
+            app.request_redraw();
+            return None;
+        }
+        let request = self.project_terminal(from, folder, Some(id));
+        // 没能切过去时保留终端，不能不经确认就关闭。
+        if self.slot(key).is_some_and(|slot| slot.shown) {
+            self.by_key(key)?.close_terminal_by_id(id);
+        }
         request
     }
 
@@ -197,8 +224,9 @@ impl Winc {
             views.len() == opened().count()
                 && views.iter().zip(opened()).all(|(view, (folder, app))| {
                     view.folder == folder
-                        && (view.terminals.iter().map(|(id, name)| (*id, name.as_str())))
-                            .eq(app.terminal_names())
+                        && (view.terminals.iter())
+                            .map(|t| (t.id, t.name.as_str(), t.busy))
+                            .eq(app.terminal_rows())
                 })
         };
         let background = |group| {
@@ -216,8 +244,12 @@ impl Winc {
         let views: Vec<ProjectView> = opened()
             .map(|(folder, app)| ProjectView {
                 folder: folder.to_path_buf(),
-                terminals: (app.terminal_names())
-                    .map(|(id, name)| (id, name.to_owned()))
+                terminals: (app.terminal_rows())
+                    .map(|(id, name, busy)| ProjectTerminal {
+                        id,
+                        name: name.to_owned(),
+                        busy,
+                    })
                     .collect(),
             })
             .collect();

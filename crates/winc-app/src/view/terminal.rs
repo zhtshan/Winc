@@ -298,7 +298,7 @@ fn draw_editor_rename(app: &mut App, frame: &mut Frame<'_>) {
     let Some(active) = app.terminal.tab().map(|tab| tab.id) else {
         return;
     };
-    if app.terminal.rename.is_none() {
+    if app.terminal.rename.is_none() || app.terminal.rename_in_list {
         return;
     }
     let Some(rect) = app

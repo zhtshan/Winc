@@ -488,6 +488,26 @@ fn quitting_brings_a_busy_background_project_to_the_front() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
+/// 在项目列表中关闭后台项目里运行着程序的终端：先切到该项目确认，不直接关闭。
+#[test]
+fn closing_a_busy_background_terminal_brings_its_project_to_the_front() {
+    let (mut winc, first, a, b) = two_projects("windows-close-busy-terminal");
+    super::terminal::show_terminal(winc.app(first), "");
+    winc.app(first).terminal.tabs[0].process = "vim".into();
+    click_project(&mut winc, first, 1);
+    let second = winc.keys()[1];
+
+    let app = winc.app(second);
+    let row = winc_layout::project_row(app.layout.projects, 1);
+    let (_, close) = winc_layout::project_buttons(row);
+    click(app, (close.x + close.w / 2.0, close.y + close.h / 2.0));
+    winc.settle_for_test();
+
+    assert!(winc.app(first).frame.renderer.is_some());
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
 /// 关闭了热退出时退出：后台项目中未保存的内容要询问，先切到前台。
 #[test]
 fn quitting_asks_about_unsaved_changes_in_a_background_project() {

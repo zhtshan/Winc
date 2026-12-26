@@ -58,7 +58,9 @@ pub(super) fn draw_list(app: &mut App, frame: &mut Frame<'_>) {
     strip.sizes.clone_from(&sizes);
     strip.start = area.y - drawn_scroll(strip.scroll);
 
-    let mut rename = app.terminal.rename.take();
+    // 在项目列表中改名字时输入框不画在这里。
+    let in_list = app.terminal.rename_in_list;
+    let mut rename = app.terminal.rename.take_if(|_| !in_list);
     let dragged = app.dragged_terminal_tab();
     let mut lifted = None;
     for (i, offset) in offsets.iter().take(count).enumerate() {
@@ -75,7 +77,9 @@ pub(super) fn draw_list(app: &mut App, frame: &mut Frame<'_>) {
         frame.surface_clipped(group, RADIUS_ROW, p.editor_bg, clip);
         draw_entry(app, frame, i, (area, y), clip, rename.as_mut());
     }
-    app.terminal.rename = rename;
+    if !in_list {
+        app.terminal.rename = rename;
+    }
 }
 
 fn draw_new(app: &mut App, frame: &mut Frame<'_>, list: Rect, clip: Rect) {

@@ -106,7 +106,7 @@ fn draw_horizontal(
     for tab in &app.terminal.tabs {
         // 正在改名字的标签跟着输入的字变宽。
         let label = match &app.terminal.rename {
-            Some((id, field)) if *id == tab.id => field.text(),
+            Some((id, field)) if *id == tab.id && !app.terminal.rename_in_list => field.text(),
             _ => tab.label(),
         };
         let text = frame.measure(Font::ui(app.fonts.ui), label);
@@ -140,7 +140,9 @@ fn draw_horizontal(
     app.terminal.strip.max_scroll = max_scroll;
     app.terminal.strip.start = left - scroll;
     let dragged = app.dragged_terminal_tab();
-    let mut rename = app.terminal.rename.take();
+    // 在项目列表中改名字时输入框不画在这里。
+    let in_list = app.terminal.rename_in_list;
+    let mut rename = app.terminal.rename.take_if(|_| !in_list);
     let mut caret = None;
     let strip = &app.terminal.strip;
     let mut hits = Vec::new();
@@ -195,7 +197,9 @@ fn draw_horizontal(
             app, frame, slot, rect, area, &mut hits, field,
         ));
     }
-    app.terminal.rename = rename;
+    if !in_list {
+        app.terminal.rename = rename;
+    }
     if caret.is_some() {
         app.ime.cursor = caret;
     }
