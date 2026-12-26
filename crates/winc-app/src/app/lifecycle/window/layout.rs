@@ -75,7 +75,11 @@ impl App {
             rows,
             self.gutter_width(),
             status_height,
-            (self.left_end(), self.sidebar_view_count()),
+            (
+                self.left_end(),
+                self.sidebar_view_count(),
+                self.project_list_width(),
+            ),
         );
         // 缩略图的行高取整到物理像素，行与行之间不出现半个像素的接缝；至少两个物理像素，微缩
         // 字形才有笔画可见。

@@ -289,6 +289,7 @@ impl App {
                 traffic_lights: None,
                 key: None,
                 shared: Default::default(),
+                lists_projects: false,
             },
             opening: crate::app::lifecycle::Opening {
                 cascade: None,

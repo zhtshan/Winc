@@ -29,6 +29,7 @@ pub(crate) mod picker;
 pub(super) mod places;
 pub(crate) mod project;
 pub(crate) mod project_icon;
+mod project_list;
 pub(super) mod recent;
 pub(super) mod related;
 pub(crate) mod search_dialog;

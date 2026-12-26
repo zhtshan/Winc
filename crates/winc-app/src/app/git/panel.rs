@@ -584,8 +584,12 @@ impl App {
         if !shown {
             return;
         }
-        // 左右与侧栏、编辑区的卡片对齐：窗口两侧各留 `ISLAND_MARGIN`。
-        let (left, right) = (ISLAND_MARGIN, l.window.right() - ISLAND_MARGIN);
+        // 左右与侧栏、编辑区的卡片对齐：两侧各留 `ISLAND_MARGIN`，左侧从项目列表栏之后算起。
+        let left = match l.projects.w > 0.0 {
+            true => l.projects.right() + ISLAND_MARGIN,
+            false => ISLAND_MARGIN,
+        };
+        let right = l.window.right() - ISLAND_MARGIN;
         let bottom = l.editor.bottom();
         if full {
             let top = l.top_bar.bottom();

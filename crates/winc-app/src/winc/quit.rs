@@ -203,7 +203,9 @@ impl Winc {
             .filter(|_| reopen)
             .and_then(|slot| slot.app.standalone_session());
         let others: Vec<PathBuf> = (self.windows.iter())
-            .filter(|slot| reopen && !slot.app.is_settings_window() && Some(slot.key) != active)
+            .filter(|slot| {
+                reopen && slot.shown && !slot.app.is_settings_window() && Some(slot.key) != active
+            })
             .filter_map(|slot| slot.app.session_key())
             .collect();
         let (_, result) = State::update(&path, &State::default(), |state| {
@@ -233,7 +235,12 @@ impl Winc {
         // 当前窗口的目录排在最前，其余按窗口的先后。
         let open = || {
             (self.windows.iter())
-                .filter(|slot| reopen && !slot.app.is_settings_window() && !slot.app.window.hidden)
+                .filter(|slot| {
+                    reopen
+                        && slot.shown
+                        && !slot.app.is_settings_window()
+                        && !slot.app.window.hidden
+                })
                 .filter_map(|slot| Some((Some(slot.key) == active, slot.app.session_path()?)))
         };
         let ordered = open()
@@ -247,7 +254,7 @@ impl Winc {
         let folders: Vec<PathBuf> = ordered.map(|(_, folder)| folder.to_path_buf()).collect();
         self.recorded_windows.clone_from(&folders);
         for slot in &mut self.windows {
-            if !slot.app.window.hidden {
+            if slot.shown && !slot.app.window.hidden {
                 slot.app.persist_window_frame();
             }
         }

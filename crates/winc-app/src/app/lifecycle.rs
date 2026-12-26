@@ -198,4 +198,6 @@ pub(crate) struct AppLink {
     pub(crate) key: Option<crate::winc::WindowKey>,
     /// 各窗口共用的状态：其他窗口打开的内容、剪切的文件，以及请求应用层执行的操作。
     pub(crate) shared: std::rc::Rc<crate::winc::Shared>,
+    /// 本窗口是否显示项目列表栏：应用层能新建项目时显示，临时打开和测量时不显示。
+    pub(crate) lists_projects: bool,
 }

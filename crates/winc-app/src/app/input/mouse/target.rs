@@ -332,6 +332,7 @@ impl App {
             Target::Splitter => Hover::Splitter,
             Target::TreeTool(tool) => Hover::TreeTool(tool),
             Target::ProjectName => Hover::ProjectName,
+            Target::Project(at) => Hover::Project(at),
             Target::SidebarButton => Hover::SidebarButton,
             Target::TabNav(forward) => Hover::TabNav(forward),
             Target::NewTab => Hover::NewTab,
@@ -415,6 +416,7 @@ impl App {
             }),
             // 遮挡下方但没有按钮的区域，以及没有悬停效果的部件：输入条、顶栏空白、编辑区文字。
             Target::Blocked
+            | Target::ProjectList
             | Target::Prompt
             | Target::TreeFilter
             | Target::TitleBar
@@ -581,6 +583,12 @@ impl App {
         // Git 面板最大化时盖在侧栏、编辑区和终端上面：先于它们判断。
         if let Some(target) = self.git_panel_target(x, y) {
             return target;
+        }
+        // 项目列表栏先于侧栏判断：侧栏收起的动画中其内容滑到这一列下面。顶栏一行仍拖动窗口。
+        if l.projects.contains(x, y) && y >= TOP_BAR_END {
+            return self
+                .project_at(x, y)
+                .map_or(Target::ProjectList, Target::Project);
         }
         if self.hits.tree_more.is_some_and(|more| more.contains(x, y)) {
             return Target::TreeMore;
@@ -1326,6 +1334,10 @@ pub(super) enum Target {
     Splitter,
     TreeTool(winc_layout::TreeTool),
     ProjectName,
+    /// 项目列表栏中的一行，参数为行号。
+    Project(usize),
+    /// 项目列表栏中顶栏以下的空白处。
+    ProjectList,
     SidebarButton,
     /// 标签栏最左端的「后退」（`false`）或「前进」（`true`）按钮。
     TabNav(bool),

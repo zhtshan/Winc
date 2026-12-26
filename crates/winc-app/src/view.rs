@@ -58,6 +58,7 @@ use fields::*;
 use find_bar::draw_search;
 use overlays::{draw_conflict, draw_goto, draw_notice_stack, draw_picker};
 use status::draw_status;
+use workspace::project_list::draw_project_list;
 use workspace::sidebar::{
     draw_sidebar, draw_sidebar_button, draw_tree_overflow, draw_tree_overflow_closing,
     tree_overflow,
@@ -267,6 +268,10 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
     if layout.sidebar.right() > 0.0 && (!partial || frame.damaged(layout.sidebar)) {
         draw_sidebar(app, frame);
     }
+    // 列表栏画在侧栏之后：侧栏收起的动画中从它下面滑过。
+    if !partial || frame.damaged(layout.projects) || frame.damaged(layout.sidebar) {
+        draw_project_list(app, frame);
+    }
     // 本帧没有绘制工具栏（侧栏收起或处于搜索视图）时，收起动画直接结束，不需要额外一帧。
     if !partial && app.hits.tree_tools.is_empty() && app.hits.tree_more.is_none() {
         app.motion.tool_fold.settle();
@@ -469,6 +474,9 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool, sidebar: 
     }
     if editor {
         round_editor_corners(app, frame);
+    }
+    if l.projects.w > 0.0 {
+        round_island(app, frame, l.projects);
     }
     for card in [l.terminal, l.other_terminal, l.plugin_panel] {
         if card.h > 0.0 && card.w > 0.0 {

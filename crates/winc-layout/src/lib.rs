@@ -35,6 +35,7 @@ pub use overlays::*;
 pub use plugin_input::*;
 pub use settings::*;
 pub use workspace::panel::*;
+pub use workspace::projects::*;
 pub use workspace::sidebar::*;
 pub use wrap::{wrap_ranges, wrap_text};
 
@@ -43,6 +44,8 @@ pub use wrap::{wrap_ranges, wrap_text};
 pub struct Layout {
     /// 整个窗口。
     pub window: Rect,
+    /// 项目列表栏的卡片，位于窗口最左侧；不显示时尺寸为 0。侧栏和编辑区排在它的右边。
+    pub projects: Rect,
     /// 侧栏卡片，从窗口顶部的留白之下到状态栏。
     ///
     /// 宽度不随展开比例变化：未完全展开时左侧伸到窗口外，
@@ -137,7 +140,7 @@ impl Layout {
     /// - `gutter_width`：行号栏的宽度。
     /// - `status_height`：窗口底部留给状态栏的高度。
     /// - `left_end`：顶栏左端的窗口按钮（红绿灯或应用绘制的窗口按钮）的右端，左端没有按钮时
-    ///   为 0，以及侧栏视图切换的段数。
+    ///   为 0，侧栏视图切换的段数，以及项目列表栏一列的宽度（不显示时为 0）。
     #[allow(clippy::too_many_arguments)]
     pub fn compute(
         width: f32,
@@ -147,21 +150,29 @@ impl Layout {
         search_rows: (f32, f32),
         gutter_width: f32,
         status_height: f32,
-        (left_end, views): (f32, usize),
+        (left_end, views, list_w): (f32, usize, f32),
     ) -> Layout {
         let window = Rect::new(0.0, 0.0, width, height);
         let status = Rect::new(0.0, height - status_height, width, status_height);
         let body_h = status.y.max(0.0);
+
+        // 项目列表栏右边的部分按一个更窄的窗口排版，横坐标整体右移 `list_w`。
+        let room = width - list_w;
+        let left_end = (left_end - list_w).max(0.0);
 
         // 取整：拖动分隔条时宽度来自鼠标位置，可能是小数。`visible_w` 已取整；若 `full_w` 不取整，
         // 两者的小数差会计入侧栏起点，拖动时整个侧栏随鼠标左右抖动。
         let min_w = min_panel_width(left_end, views);
         let full_w = panel_width
             .max(min_w)
-            .min((width - 320.0).max(min_w))
+            .min((room - 320.0).max(min_w))
             .round();
         let visible_w = (full_w * shown.clamp(0.0, 1.0)).round();
-        let side_x = visible_w - full_w;
+        // 侧栏完全收起时仍整个位于窗口外（`right()` 不大于 0），不右移。
+        let side_x = match visible_w > 0.0 {
+            true => list_w + visible_w - full_w,
+            false => -full_w,
+        };
         // 侧栏占据的一列宽 `full_w`：左侧和上方留出 `ISLAND_MARGIN`，右侧留出卡片间距的一半，
         // 其余是侧栏卡片。
         let m = ISLAND_MARGIN;
@@ -181,10 +192,10 @@ impl Layout {
         // 侧栏动画进行中（`shown` 小于 1）不显示分隔条，因此不能拖动；显示时宽 6 像素
         // （`ISLAND_GAP`）。
         let splitter_w = if shown >= 1.0 { 6.0 } else { 0.0 };
-        let splitter = Rect::new(visible_w - 3.0, 0.0, splitter_w, body_h);
+        let splitter = Rect::new(list_w + visible_w - 3.0, 0.0, splitter_w, body_h);
 
         // 编辑区卡片从侧栏卡片右侧的间距之后开始；侧栏隐藏时与窗口左边缘相隔 `ISLAND_MARGIN`。
-        let main_x = (visible_w + ISLAND_GAP / 2.0).max(m);
+        let main_x = list_w + (visible_w + ISLAND_GAP / 2.0).max(m);
         let main_w = (width - m - main_x).max(0.0);
         let top_bar = Rect::new(main_x, m, main_w, TOP_BAR);
 
@@ -193,7 +204,7 @@ impl Layout {
         // 侧栏展开时开关右边是视图切换图标（`view_tabs`）。
         let button_y = m + (TOP_BAR - BUTTON) / 2.0;
         let sidebar_button = Rect::new(
-            first_button_x(SIDEBAR_WIDTH, left_end),
+            list_w + first_button_x(SIDEBAR_WIDTH, left_end),
             button_y,
             BUTTON,
             BUTTON,
@@ -228,8 +239,14 @@ impl Layout {
             Rect::default()
         };
 
+        let projects = match list_w > 0.0 {
+            true => Rect::new(m, m, list_w - m, (body_h - m).max(0.0)),
+            false => Rect::default(),
+        };
+
         Layout {
             window,
+            projects,
             sidebar,
             sidebar_header,
             tree,

@@ -4,4 +4,5 @@
 use super::*;
 
 pub(super) mod panel;
+pub(super) mod projects;
 pub(super) mod sidebar;

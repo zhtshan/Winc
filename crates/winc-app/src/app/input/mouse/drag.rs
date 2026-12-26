@@ -259,7 +259,7 @@ impl App {
                     }
                     return;
                 }
-                let max = (self.layout.window.w - 320.0).max(min);
+                let max = (self.layout.window.w - self.project_list_width() - 320.0).max(min);
                 self.panels.sidebar.width = width.clamp(min, max);
                 if self.panels.sidebar.visible {
                     self.relayout();

@@ -27,6 +27,8 @@ pub enum Hover {
     /// 选择面板里的一个按钮。
     PickerPart(PickerPart),
     ProjectName,
+    /// 项目列表栏中的一行，参数为行号。
+    Project(usize),
     SidebarButton,
     /// 标签栏最左端的「后退」（`false`）或「前进」（`true`）按钮。
     TabNav(bool),

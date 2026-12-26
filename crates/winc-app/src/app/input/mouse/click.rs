@@ -336,6 +336,16 @@ impl App {
             }
         }
 
+        // 项目列表栏只响应左键单击：中键、右键和 `⌃` 单击不落到编辑区和文件树上。
+        if (button != MouseButton::Left || self.pointer.modifiers.control_key())
+            && matches!(
+                self.target_at(x, y),
+                Target::Project(_) | Target::ProjectList
+            )
+        {
+            return;
+        }
+
         // 终端网格上的中键、右键：程序要了鼠标时上报给它（左键在下面按部件分发时处理）。网格被
         // 辅助栏的「搜索」标签、在文件中查找的对话框等部件遮挡时不上报。
         if matches!(button, MouseButton::Middle | MouseButton::Right)
@@ -633,7 +643,8 @@ impl App {
             // 从看到的宽度开始拖：记下的宽度可能比这个窗口放得下的大，否则开头一段拖了没有反应。
             Target::Splitter => {
                 let least = self.min_panel_width();
-                let most = (self.layout.window.w - 320.0).max(least);
+                let room = self.layout.window.w - self.project_list_width();
+                let most = (room - 320.0).max(least);
                 self.pointer.drag = Drag::Splitter {
                     start_x: x,
                     start_width: self.panels.sidebar.width.clamp(least, most),
@@ -642,6 +653,8 @@ impl App {
             Target::TreeTool(tool) => self.run_tree_tool(tool),
             Target::TreeMore => self.open_tree_tools_menu(),
             Target::ProjectName => self.open_project_menu(),
+            Target::Project(at) => self.switch_project(at),
+            Target::ProjectList => {}
             Target::SidebarButton => self.toggle_sidebar(),
             Target::TabNav(forward) => self.navigate_history(forward),
             Target::NewTab => self.press_new_tab(),

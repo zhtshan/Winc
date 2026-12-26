@@ -392,3 +392,72 @@ fn move_tabs_skips_closing_or_busy_target_and_provisional_docs() {
         "未保存内容"
     );
 }
+
+/// 一个开着项目 `a`、项目列表中另有项目 `b` 的窗口，应用层能新建项目。
+fn two_projects(name: &str) -> (Winc, crate::winc::WindowKey, PathBuf, PathBuf) {
+    let a = search_folder(&format!("{name}-a"));
+    let b = search_folder(&format!("{name}-b"));
+    let template = crate::winc::Template {
+        config_path: None,
+        state_path: None,
+        backup_root: None,
+        themes: Arc::new(winc_theme::Themes::built_in()),
+    };
+    let mut winc = Winc::new(None, Some(template));
+    let key = winc.add_detached(app_with(&a.join("src/main.rs"), false));
+    let other = b.clone();
+    let app = winc.app(key);
+    app.update_state(move |state| state.add_project(&other));
+    app.relayout();
+    (winc, key, a, b)
+}
+
+/// 点击项目列表中第 `at` 行，返回随后显示的项目。
+fn click_project(winc: &mut Winc, from: crate::winc::WindowKey, at: usize) {
+    let app = winc.app(from);
+    let row = winc_layout::project_row(app.layout.projects, at);
+    click(app, (row.x + row.w / 2.0, row.y + row.h / 2.0));
+    winc.settle_for_test();
+}
+
+#[test]
+fn switching_projects_keeps_the_background_project_as_it_was() {
+    let (mut winc, first, a, b) = two_projects("windows-switch-project");
+    winc.app(first).run(Command::Insert("// 未保存\n".into()));
+
+    click_project(&mut winc, first, 1);
+    let second = winc.keys()[1];
+    assert_eq!(winc.app(second).editor.root(), Some(b.as_path()));
+    assert!(winc.app(second).frame.renderer.is_some());
+    assert!(winc.app(first).frame.renderer.is_none());
+    // 后台项目不算作窗口：只有一个系统窗口时，关闭它按最后一个窗口处理。
+    assert!(!winc.app(second).link.shared.others());
+
+    click_project(&mut winc, second, 0);
+    assert_eq!(winc.keys(), [first, second], "切回已建立的项目，不再新建");
+    let app = winc.app(first);
+    assert!(app.frame.renderer.is_some());
+    assert!(app.editor.active().unwrap().history.has_changes());
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+/// 项目列表栏与侧栏、终端面板、插件面板同时打开时的布局截图。
+#[test]
+#[ignore = "只用于截图"]
+fn project_list_beside_every_panel() {
+    let (mut winc, key, a, b) = two_projects("windows-project-list-shot");
+    let app = winc.app(key);
+    shoot(app, "project-list");
+    super::terminal::show_terminal(app, "$ cargo test\r\n");
+    app.plugins = Some(Box::default());
+    app.code_fake_file_page("acme.panel", "chat", &[]);
+    app.fake_panel_page("acme.panel");
+    app.relayout();
+    shoot(app, "project-list-panels");
+    app.toggle_sidebar();
+    app.relayout();
+    shoot(app, "project-list-sidebar-closed");
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}

@@ -335,6 +335,21 @@ impl App {
 }
 
 #[cfg(test)]
+impl App {
+    /// 测试用：把插件 `plugin` 的页面声明为面板页面并展开面板。
+    pub(in crate::app) fn fake_panel_page(&mut self, plugin: &str) {
+        let page = self.plugins.as_mut().and_then(|plugins| {
+            let code = plugins.active.code.get_mut(plugin)?;
+            code.pages.iter_mut().for_each(|page| page.panel = true);
+            code.pages.first().map(|page| page.id.clone())
+        });
+        if let Some(page) = page {
+            self.toggle_plugin_panel_page(plugin, &page);
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use winc_layout::Layout;
@@ -371,7 +386,7 @@ mod tests {
             (0.0, 0.0),
             40.0,
             STATUS_HEIGHT,
-            (0.0, 3),
+            (0.0, 3, 0.0),
         );
         app.set_focus(Focus::Editor);
         app.show_plugin_panel_page(ID, "chat");
