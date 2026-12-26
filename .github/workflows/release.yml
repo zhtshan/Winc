@@ -8,6 +8,7 @@ name: Release
 # started by a tag push or by "Release · Tag", the repository variable RELEASE_MACOS_RUNNER
 # decides: `avrea` selects the Avrea runner, anything else or unset keeps GitHub's. The signing
 # keys then reach the Avrea runner, so it is chosen only for a run that needs it.
+# Forks use GitHub's Intel runner, which cross-compiles the arm64 programs.
 on:
   push:
     tags:
@@ -80,8 +81,9 @@ jobs:
     runs-on: >-
       ${{ (inputs.macos_runner == 'avrea'
       || (inputs.macos_runner != 'github' && vars.RELEASE_MACOS_RUNNER == 'avrea'))
-      && 'avrea-macos-26-8-vcpu' || 'macos-26' }}
-    timeout-minutes: 30
+      && 'avrea-macos-26-8-vcpu'
+      || github.repository == 'DEEIX-AI/Winc' && 'macos-26' || 'macos-26-intel' }}
+    timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: 0
     defaults:
@@ -108,8 +110,9 @@ jobs:
           darwin=target/remote-server/winc-server-Darwin
           file -b "$darwin-arm64" | grep -q 'Mach-O 64-bit executable arm64'
           file -b "$darwin-x86_64" | grep -q 'Mach-O 64-bit executable x86_64'
-          # An empty input ends the server at once; a killed or failed process would not exit 0.
-          "$darwin-arm64" </dev/null
+          # Only the host's own architecture runs here. An empty input ends the server at once; a
+          # killed or failed process would not exit 0.
+          "$darwin-$(uname -m)" </dev/null
       - uses: actions/upload-artifact@v7
         with:
           name: remote-servers
@@ -203,7 +206,8 @@ jobs:
       runner: >-
         ${{ (inputs.macos_runner == 'avrea'
         || (inputs.macos_runner != 'github' && vars.RELEASE_MACOS_RUNNER == 'avrea'))
-        && 'avrea-macos-26-8-vcpu' || 'macos-26' }}
+        && 'avrea-macos-26-8-vcpu'
+        || github.repository == 'DEEIX-AI/Winc' && 'macos-26' || 'macos-26-intel' }}
       environment: ${{ needs.prepare.outputs.channel == 'nightly' && 'nightly' || 'release' }}
     secrets: inherit
 
@@ -220,7 +224,8 @@ jobs:
       runner: >-
         ${{ (inputs.macos_runner == 'avrea'
         || (inputs.macos_runner != 'github' && vars.RELEASE_MACOS_RUNNER == 'avrea'))
-        && 'avrea-macos-26-8-vcpu' || 'macos-26' }}
+        && 'avrea-macos-26-8-vcpu'
+        || github.repository == 'DEEIX-AI/Winc' && 'macos-26' || 'macos-26-intel' }}
       environment: ${{ needs.prepare.outputs.channel == 'nightly' && 'nightly' || 'release' }}
     secrets: inherit
 
