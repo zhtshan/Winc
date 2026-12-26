@@ -65,10 +65,14 @@ impl State {
         for path in paths("collapsedProjects") {
             self.collapse_project(path, true);
         }
+        self.projects_hidden = root.get("projectsHidden").and_then(Json::as_bool) == Some(true);
     }
 
     /// 写入项目列表；为空时省略。
     pub(super) fn write_projects(&self, fields: &mut Vec<(&'static str, Json)>) {
+        if self.projects_hidden {
+            fields.push(("projectsHidden", Json::Bool(true)));
+        }
         for (key, list) in [
             ("projects", &self.projects),
             ("collapsedProjects", &self.collapsed_projects),

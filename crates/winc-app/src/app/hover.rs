@@ -37,6 +37,10 @@ pub enum Hover {
     ProjectMore(usize),
     /// 项目列表中终端行的「×」。
     ProjectClose(usize),
+    /// 项目列表栏的「添加项目」。
+    ProjectNew,
+    /// 项目列表栏的显示、隐藏按钮。
+    ProjectsToggle,
     SidebarButton,
     /// 标签栏最左端的「后退」（`false`）或「前进」（`true`）按钮。
     TabNav(bool),
@@ -220,6 +224,8 @@ impl Hover {
                 )
                 | Hover::Commit(CommitTarget::Generate)
                 | Hover::SidebarButton
+                | Hover::ProjectNew
+                | Hover::ProjectsToggle
                 | Hover::TabNav(_)
                 | Hover::Tab(..)
                 | Hover::TabList

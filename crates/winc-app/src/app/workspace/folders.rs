@@ -63,6 +63,14 @@ impl App {
         }
     }
 
+    /// 选择要加入项目列表的目录：浏览位置的取法与 [`Self::choose_folder_to_open`] 相同。
+    pub(in crate::app) fn choose_project_to_add(&mut self) {
+        match self.remote_root_parent() {
+            Some((target, dir)) => self.browse_remote_to_pick(target, dir, Pick::AddProject),
+            None => self.pick(Pick::AddProject),
+        }
+    }
+
     /// 当前活动文档或打开着的目录在远端时，返回其主机和起始浏览目录（活动文档的父目录或工作区根目录）。
     fn remote_file_dir(&self) -> Option<(winc_backend::Target, String)> {
         if let Some(path) = self.editor.active().and_then(|doc| doc.path.as_deref())

@@ -138,6 +138,8 @@ pub enum RecentChange {
     MoveProject(PathBuf, bool),
     /// 收起（`.1` 为真）或展开项目列表中的目录（`.0`）。
     CollapseProject(PathBuf, bool),
+    /// 隐藏（`.0` 为真）或显示项目列表栏。
+    HideProjects(bool),
 }
 
 impl RecentChange {
@@ -147,6 +149,7 @@ impl RecentChange {
             Self::RemoveProject(folder) => state.remove_project(folder),
             Self::MoveProject(folder, up) => state.move_project(folder, *up),
             Self::CollapseProject(folder, on) => state.collapse_project(folder, *on),
+            Self::HideProjects(hidden) => state.projects_hidden = *hidden,
             Self::Folder(path) => state.remove_recent_folder(path),
             Self::File(path) => state.forget_file(path),
             Self::Alias(path, name) => state.set_recent_alias(path, name),
@@ -212,6 +215,10 @@ impl App {
         change.apply(&mut self.state);
         self.refresh_recent_view();
         self.reload_state();
+        if matches!(change, RecentChange::HideProjects(_)) {
+            self.relayout();
+            self.request_redraw();
+        }
     }
 
     /// 丢掉待写入的、被 `change` 清除或移除的文件，使它们不会随下次记录现场回到列表中。
@@ -225,7 +232,8 @@ impl App {
             | RecentChange::Pin(..)
             | RecentChange::RemoveProject(_)
             | RecentChange::MoveProject(..)
-            | RecentChange::CollapseProject(..) => {}
+            | RecentChange::CollapseProject(..)
+            | RecentChange::HideProjects(_) => {}
         }
     }
 

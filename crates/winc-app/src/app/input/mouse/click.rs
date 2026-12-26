@@ -57,6 +57,8 @@ impl App {
                 | Target::NoticeClose(_)
                 | Target::TreeTool(_)
                 | Target::SidebarButton
+                | Target::ProjectsToggle
+                | Target::ProjectNew
                 | Target::TabNav(_)
                 | Target::NewTab
                 | Target::Preview(_)
@@ -345,7 +347,7 @@ impl App {
                 | Target::ProjectToggle(at)
                 | Target::ProjectMore(at)
                 | Target::ProjectClose(at) => Some(at),
-                Target::ProjectList => None,
+                Target::ProjectList | Target::ProjectNew => None,
                 _ => Some(usize::MAX),
             };
             if at != Some(usize::MAX) {
@@ -677,6 +679,8 @@ impl App {
             Target::ProjectToggle(at) => self.toggle_project_row(at),
             Target::ProjectMore(at) => self.open_project_row_menu(at, false),
             Target::ProjectList => {}
+            Target::ProjectNew => self.choose_project_to_add(),
+            Target::ProjectsToggle => self.toggle_project_list(),
             Target::SidebarButton => self.toggle_sidebar(),
             Target::TabNav(forward) => self.navigate_history(forward),
             Target::NewTab => self.press_new_tab(),

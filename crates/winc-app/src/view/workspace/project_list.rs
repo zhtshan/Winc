@@ -8,7 +8,7 @@ use crate::app::workspace::project_list::ProjectRow;
 const SPINNER: f32 = 14.0;
 
 /// 绘制项目列表栏：卡片里每个项目一行，其下是它的终端；当前项目高亮。指针所在的项目行和
-/// 当前项目行右端显示「+」「…」两个按钮，项目名后显示展开、收起箭头；已收起的项目一直显示
+/// 标题行右端是「添加项目」按钮。当前项目行右端显示「+」「…」两个按钮，项目名后显示展开、收起箭头；已收起的项目一直显示
 /// 箭头，其中有程序运行时箭头前另有转动的圆弧。终端行有程序运行时图标换成转动的圆弧，悬停时右端
 /// 显示「×」。
 pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
@@ -23,6 +23,22 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
     let column = Rect::new(0.0, 0.0, card.right(), l.status.y);
     frame.surface(column, p.frame_bg);
     frame.surface(card, p.sidebar_bg);
+    let header = winc_layout::project_header(card);
+    let title = winc_i18n::t!("workspace-projects-title");
+    ui_text(
+        frame,
+        app,
+        header.x + 14.0,
+        header,
+        title,
+        p.text_muted,
+        card,
+    );
+    let add = winc_layout::project_new_button(card);
+    let over = app.pointer.hover == Hover::ProjectNew;
+    draw_button(frame, p, add, card, over, false);
+    let center = (add.x + add.w / 2.0, add.y + add.h / 2.0);
+    crate::icons::plus(frame, center, 9.0, p.text_muted, card);
     let mut caret = None;
     let mut rename = app.terminal.rename.take();
     let mut toggles = std::mem::take(&mut app.link.project_toggles);

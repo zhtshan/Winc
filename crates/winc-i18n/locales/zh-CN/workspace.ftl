@@ -625,3 +625,6 @@ workspace-recent-remote = { $name }（{ $host }）
 workspace-picker-snippets = { $count } 个代码片段
 workspace-picker-snippets-placeholder = 搜索代码片段
 workspace-picker-no-matching-snippets = 没有匹配的代码片段
+workspace-projects-title = 项目
+workspace-project-add = 添加项目
+workspace-tip-toggle-projects = 显示或隐藏项目列表

@@ -65,6 +65,8 @@ pub struct Layout {
     pub splitter: Rect,
     /// 侧栏开关按钮：固定在红绿灯右侧，侧栏展开、收起时都不动。
     pub sidebar_button: Rect,
+    /// 项目列表栏的显示、隐藏按钮，见 [`projects_toggle`]；不列出项目的窗口为空矩形。
+    pub projects_toggle: Rect,
     /// 编辑区卡片顶部的顶栏。
     pub top_bar: Rect,
     /// 顶栏左端的窗口按钮：跟随桌面设置放在左边时才有（见 `winc_app::gnome`），否则为空矩形；由
@@ -255,6 +257,7 @@ impl Layout {
             tree_filter: Rect::default(),
             splitter,
             sidebar_button,
+            projects_toggle: Rect::default(),
             top_bar,
             controls: Rect::default(),
             controls_left: Rect::default(),

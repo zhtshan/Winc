@@ -737,3 +737,6 @@ workspace-recent-remote = { $name } ({ $host })
 workspace-picker-snippets = { $count } snippets
 workspace-picker-snippets-placeholder = Search snippets
 workspace-picker-no-matching-snippets = No matching snippets
+workspace-projects-title = Projects
+workspace-project-add = Add Project
+workspace-tip-toggle-projects = Show or Hide Project List

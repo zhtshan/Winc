@@ -1069,6 +1069,22 @@ fn tree_entry_color(app: &App, entry: &Entry) -> Color {
     }
 }
 
+/// 绘制项目列表栏的显示、隐藏按钮；不提供列表栏的窗口不绘制。
+pub(in crate::view) fn draw_projects_toggle(app: &App, frame: &mut Frame<'_>) {
+    let p = &*app.palette;
+    let button = app.layout.projects_toggle;
+    if button.w <= 0.0 {
+        return;
+    }
+    let hovered = app.pointer.hover == Hover::ProjectsToggle;
+    draw_button(frame, p, button, app.layout.window, hovered, false);
+    let color = match app.layout.projects.w > 0.0 {
+        true => p.text,
+        false => p.text_muted,
+    };
+    icons::framed(frame, icons::Icon::Folders, center(button), color, button);
+}
+
 /// 绘制侧栏开关按钮；侧栏展开时图标显示为展开状态。
 pub(in crate::view) fn draw_sidebar_button(app: &App, frame: &mut Frame<'_>) {
     let p = &*app.palette;

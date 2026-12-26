@@ -112,6 +112,8 @@ pub struct State {
     pub projects: Vec<PathBuf>,
     /// 项目列表中收起了终端行的项目。
     pub collapsed_projects: Vec<PathBuf>,
+    /// 是否已隐藏项目列表栏。
+    pub projects_hidden: bool,
     /// 最近列表的附加状态。
     recent_details: recent::RecentDetails,
     /// 各文件上次的位置，最近用到的在前，每个文件一条，最多 [`MAX_PLACES`] 条；所有窗口共用，

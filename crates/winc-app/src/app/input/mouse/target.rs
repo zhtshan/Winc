@@ -107,6 +107,7 @@ impl App {
         let l = &self.layout;
         let mut client = vec![
             l.sidebar_button,
+            l.projects_toggle,
             l.plugin_panel,
             l.plugin_panel_divider,
             l.terminal_divider,
@@ -338,6 +339,8 @@ impl App {
             Target::ProjectMore(at) => Hover::ProjectMore(at),
             Target::ProjectClose(at) => Hover::ProjectClose(at),
             Target::SidebarButton => Hover::SidebarButton,
+            Target::ProjectNew => Hover::ProjectNew,
+            Target::ProjectsToggle => Hover::ProjectsToggle,
             Target::TabNav(forward) => Hover::TabNav(forward),
             Target::NewTab => Hover::NewTab,
             Target::TabList => Hover::TabList,
@@ -649,6 +652,9 @@ impl App {
         }
         if self.hits.project.contains(x, y) {
             return Target::ProjectName;
+        }
+        if l.projects_toggle.contains(x, y) {
+            return Target::ProjectsToggle;
         }
         if l.sidebar_button.contains(x, y) {
             return Target::SidebarButton;
@@ -1349,6 +1355,8 @@ pub(in crate::app) enum Target {
     ProjectClose(usize),
     /// 项目列表栏中顶栏以下的空白处。
     ProjectList,
+    ProjectNew,
+    ProjectsToggle,
     SidebarButton,
     /// 标签栏最左端的「后退」（`false`）或「前进」（`true`）按钮。
     TabNav(bool),

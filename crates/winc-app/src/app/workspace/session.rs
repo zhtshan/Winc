@@ -1033,7 +1033,12 @@ impl App {
         let recent_changed = alias_changed || state.recent_display_changed(&self.state);
         let system_changed = system_recents_changed(&self.state, &state);
         let plugins_changed = self.plugins_enabled() && self.state.plugin_approvals_changed(&state);
+        let list_toggled = state.projects_hidden != self.state.projects_hidden;
         self.state = state;
+        if list_toggled {
+            self.relayout();
+            self.request_redraw();
+        }
         if plugins_changed {
             self.refresh_plugins();
         }

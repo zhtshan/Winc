@@ -42,13 +42,47 @@ pub(crate) enum ProjectRow<'a> {
 impl App {
     /// 项目列表栏一列的宽度（逻辑像素），不显示时为 0。
     pub(crate) fn project_list_width(&self) -> f32 {
-        let shown = self.link.lists_projects
-            && !self.is_settings_window()
-            && !self.state.projects.is_empty();
+        let shown = self.offers_project_list() && !self.state.projects_hidden;
         match shown {
             true => PROJECT_LIST_WIDTH,
             false => 0.0,
         }
+    }
+
+    fn offers_project_list(&self) -> bool {
+        self.link.lists_projects && !self.is_settings_window()
+    }
+
+    /// 顶栏中列表栏的显示、隐藏按钮；不提供列表栏时为空矩形。
+    pub(crate) fn projects_toggle_rect(&self) -> cpui_render::Rect {
+        match self.offers_project_list() {
+            true => winc_layout::projects_toggle(self.left_end()),
+            false => cpui_render::Rect::default(),
+        }
+    }
+
+    /// 顶栏左端固定部件（窗口按钮和列表栏开关）的右端，侧栏开关和标签让到它右边。
+    pub(crate) fn top_left_end(&self) -> f32 {
+        match self.offers_project_list() {
+            true => self.projects_toggle_rect().right(),
+            false => self.left_end(),
+        }
+    }
+
+    /// 显示或隐藏项目列表栏。
+    pub(crate) fn toggle_project_list(&mut self) {
+        let hidden = !self.state.projects_hidden;
+        self.change_recent(super::recent::RecentChange::HideProjects(hidden));
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 在系统对话框中选中目录 `folder`：加入列表并显示。
+    pub(crate) fn add_picked_project(&mut self, folder: PathBuf) {
+        let Some(from) = self.link.key else {
+            return;
+        };
+        self.request_project(ProjectRequest::Show(from, folder));
     }
 
     /// 项目列表从上到下的各行：每个项目一行，其下是它的终端；收起的项目不列出终端。
@@ -97,6 +131,9 @@ impl App {
 
     /// 项目列表栏中点 (`x`, `y`) 处的部件。
     pub(in crate::app) fn project_target(&self, x: f32, y: f32) -> Target {
+        if winc_layout::project_new_button(self.layout.projects).contains(x, y) {
+            return Target::ProjectNew;
+        }
         let Some(at) = self.project_at(x, y) else {
             return Target::ProjectList;
         };

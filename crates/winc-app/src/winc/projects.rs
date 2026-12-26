@@ -32,7 +32,11 @@ impl Winc {
     /// 执行项目列表栏发起的操作，返回需要应用层另行办理的请求。
     pub(super) fn project_request(&mut self, request: ProjectRequest) -> Option<Request> {
         match request {
-            ProjectRequest::Show(from, folder) => self.show_project(from, folder),
+            // 目录可能选自系统对话框，期间发起的项目已转入后台：改由同组正在显示的项目打开。
+            ProjectRequest::Show(from, folder) => {
+                let group = self.slot(from)?.group;
+                self.show_project(self.shown_in(group)?, folder)
+            }
             ProjectRequest::Terminal(from, folder, id) => self.project_terminal(from, folder, id),
             ProjectRequest::CloseTerminal(from, folder, id) => {
                 self.close_project_terminal(from, folder, id)
@@ -311,6 +315,8 @@ impl Winc {
         slot.adopted = false;
         slot.app.open_folder_now(&folder);
         self.switch_to(key);
+        // 移交窗口时列表换成了原项目的那一份，其中没有刚添加的项目。
+        self.by_key(key)?.remember_project();
         None
     }
 

@@ -231,6 +231,14 @@ fn button_tip(app: &App) -> Option<(Rect, String)> {
             app.hits.tree_more?,
             t!("workspace-tip-more-actions").to_owned(),
         ),
+        Hover::ProjectsToggle => (
+            app.layout.projects_toggle,
+            t!("workspace-tip-toggle-projects").to_owned(),
+        ),
+        Hover::ProjectNew => (
+            winc_layout::project_new_button(app.layout.projects),
+            t!("workspace-project-add").to_owned(),
+        ),
         Hover::SidebarButton => (
             app.layout.sidebar_button,
             winc_layout::with_key(t!("cmd-toggle-sidebar"), Some(Action::ToggleSidebar)),

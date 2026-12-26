@@ -23,6 +23,8 @@ pub enum Pick {
     Open,
     /// 只能选择目录。
     OpenFolder,
+    /// 选择要加入项目列表的目录。
+    AddProject,
     /// 只能选择目录，从参数指定的目录开始。
     FolderOf(PathBuf),
     /// 选择目录，初始位置是参数指定的 WSL 发行版的根目录。
@@ -114,6 +116,7 @@ impl Pick {
             | Pick::ImportKeymapFile
             | Pick::PluginInputFile { .. } => PickMode::OpenFile,
             Pick::OpenFolder
+            | Pick::AddProject
             | Pick::PluginFolder
             | Pick::DevelopmentPluginFolder
             | Pick::FolderOf(_)
@@ -150,6 +153,7 @@ impl Pick {
             Pick::RemoteServer(_) => t!("workspace-remote-import-choose"),
             Pick::OpenFolder | Pick::FolderOf(_) | Pick::WorktreeFolder => t!("cmd-open-folder"),
             Pick::AddFolder => t!("cmd-add-folder"),
+            Pick::AddProject => t!("workspace-project-add"),
             Pick::WslFolder(_) => t!("cmd-open-wsl-folder"),
             Pick::SaveAs(_) => t!("cmd-save-as"),
             Pick::SaveProject => t!("cmd-save-project-as"),
@@ -235,6 +239,7 @@ impl App {
             Pick::PluginInputSaveFile { dir, name, .. } => (name.to_string(), dir.clone()),
             Pick::Open
             | Pick::OpenFolder
+            | Pick::AddProject
             | Pick::WslFolder(_)
             | Pick::WorktreeFolder
             | Pick::AddFolder
@@ -439,6 +444,7 @@ impl App {
             Pick::SaveAs(_) => self.closing.continuation.take(),
             Pick::Open
             | Pick::OpenFolder
+            | Pick::AddProject
             | Pick::FolderOf(_)
             | Pick::WslFolder(_)
             | Pick::WorktreeFolder
@@ -476,6 +482,7 @@ impl App {
             Pick::Open => self.open_picked_file(&path),
             Pick::OpenFolder | Pick::FolderOf(_) | Pick::WslFolder(_) => self.open_path(&path),
             Pick::WorktreeFolder => self.worktree_folder_picked(path),
+            Pick::AddProject => self.add_picked_project(path),
             Pick::AddFolder => self.add_folder(&path),
             Pick::BackgroundImage => self.set_background_image(Some(path)),
             Pick::KeyFile => self.key_file_picked(&path),

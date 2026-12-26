@@ -591,3 +591,34 @@ fn project_list_beside_every_panel() {
     let _ = std::fs::remove_dir_all(&a);
     let _ = std::fs::remove_dir_all(&b);
 }
+
+/// 顶栏的开关隐藏、显示列表栏并记入状态；「添加项目」选中的目录加入列表并显示。
+#[test]
+fn project_list_can_be_toggled_and_extended() {
+    let (mut winc, first, a, b) = two_projects("windows-toggle-project-list");
+    let app = winc.app(first);
+    for hidden in [true, false] {
+        let button = app.layout.projects_toggle;
+        click(app, (button.x + button.w / 2.0, button.y + button.h / 2.0));
+        assert_eq!(app.state.projects_hidden, hidden);
+        assert_eq!(app.layout.projects.w == 0.0, hidden);
+        assert!(app.layout.sidebar_button.x >= app.layout.projects_toggle.right());
+    }
+    super::shoot_if_asked(app, "project-list");
+    let added = search_folder("windows-toggle-project-list-c");
+    app.add_picked_project(added.clone());
+    winc.settle_for_test();
+    let shown = winc.keys()[1];
+    let app = winc.app(shown);
+    assert_eq!(app.editor.root(), Some(added.as_path()));
+    assert!(app.state.projects.contains(&added));
+    // 目录选定时发起的项目已在后台：仍然打开。
+    let late = search_folder("windows-toggle-project-list-d");
+    winc.app(first).add_picked_project(late.clone());
+    winc.settle_for_test();
+    let shown = winc.keys()[2];
+    assert_eq!(winc.app(shown).editor.root(), Some(late.as_path()));
+    for dir in [a, b, added, late] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

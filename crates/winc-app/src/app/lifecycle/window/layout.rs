@@ -76,7 +76,7 @@ impl App {
             self.gutter_width(),
             status_height,
             (
-                self.left_end(),
+                self.top_left_end(),
                 self.sidebar_view_count(),
                 self.project_list_width(),
             ),
@@ -85,6 +85,7 @@ impl App {
         // 字形才有笔画可见。
         self.layout.minimap_row_height = (MINIMAP_ROW * scale).floor().max(2.0) / scale;
 
+        self.layout.projects_toggle = self.projects_toggle_rect();
         self.place_git_and_plugin_panels();
         self.place_terminal();
         self.place_docked_outline();
