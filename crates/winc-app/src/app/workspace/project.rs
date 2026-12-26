@@ -320,6 +320,7 @@ impl App {
             name.push(PROJECT_EXTENSION);
             PathBuf::from(name)
         };
+        let previous = self.session_key();
         let Some(workspace) = &mut self.editor.workspace else {
             return;
         };
@@ -327,7 +328,10 @@ impl App {
         match write_project(&file, &folders) {
             Ok(_) => {
                 let name = winc_editor::display_name(&file).into_owned();
-                workspace.set_project(Some(file));
+                workspace.set_project(Some(file.clone()));
+                if let Some(previous) = previous {
+                    self.update_state(move |state| state.replace_project(&previous, &file));
+                }
                 self.folders_changed();
                 self.flash(t!("workspace-project-saved", name = name));
             }

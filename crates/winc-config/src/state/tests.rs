@@ -384,3 +384,23 @@ fn registry_rename_preserves_origin_but_transfer_does_not() {
     a.registry.as_mut().unwrap().identity = Some((10, 21));
     assert!(!a.same_origin(&old));
 }
+
+#[test]
+fn projects_survive_a_reload_and_older_files_still_load() {
+    let old = State::parse(r#"{"recent":["/p/x"]}"#);
+    assert_eq!(old.recent, [Path::new("/p/x")]);
+    assert!(old.projects.is_empty());
+
+    let (x, y) = (Path::new("/p/x"), Path::new("/p/y"));
+    let mut state = State::default();
+    for folder in [x, y, x] {
+        state.add_project(folder);
+    }
+    state.clear_recent();
+    let mut read = State::parse(&state.to_json());
+    assert_eq!(read.projects, [x, y]);
+    read.replace_project(x, Path::new("/p/x.winc"));
+    assert_eq!(read.projects, [Path::new("/p/x.winc"), y]);
+    read.remove_project(Path::new("/p/x.winc"));
+    assert_eq!(State::parse(&read.to_json()).projects, [y]);
+}

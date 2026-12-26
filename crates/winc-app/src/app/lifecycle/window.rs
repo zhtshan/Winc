@@ -153,6 +153,7 @@ impl App {
         }
         for target in targets {
             if self.is_folder(&target.path) {
+                self.remember_project();
                 continue;
             }
             // 项目文件：窗口已按其第一个目录选定，此处载入项目。

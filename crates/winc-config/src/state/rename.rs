@@ -60,6 +60,12 @@ impl State {
                 false => self.recent[at] = to.to_path_buf(),
             }
         }
+        if let Some(at) = self.projects.iter().position(|p| p == from) {
+            match self.projects.iter().any(|p| p == to) {
+                true => _ = self.projects.remove(at),
+                false => self.projects[at] = to.to_path_buf(),
+            }
+        }
         if !self.badges.iter().any(|(p, _)| p == to)
             && let Some((path, _)) = self.badges.iter_mut().find(|(p, _)| p == from)
         {

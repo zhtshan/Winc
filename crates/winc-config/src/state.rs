@@ -108,6 +108,8 @@ pub struct State {
     pub recent: Vec<PathBuf>,
     /// 最近打开的文件，最新的在前，不重复；所有窗口共用。
     pub recent_files: Vec<PathBuf>,
+    /// 项目列表栏中的项目（目录或项目文件），按加入的先后排列，不重复；所有窗口共用。
+    pub projects: Vec<PathBuf>,
     /// 最近列表的附加状态。
     recent_details: recent::RecentDetails,
     /// 各文件上次的位置，最近用到的在前，每个文件一条，最多 [`MAX_PLACES`] 条；所有窗口共用，
@@ -722,6 +724,7 @@ impl State {
             }
         }
         state.read_recent_details(root);
+        state.read_projects(root);
         // 旧文件和手工修改过的文件里，颜色可能缺失、重复或越界；读入后统一理顺。
         state.assign_badges();
         Some(state)
@@ -809,6 +812,7 @@ impl State {
             fields.push(("recentFiles", Json::Array(files)));
         }
         self.write_recent_details(&mut fields);
+        self.write_projects(&mut fields);
         if !self.places.is_empty() {
             fields.push(("places", write_file_places(&self.places)));
         }
@@ -1437,6 +1441,7 @@ mod places;
 mod plugin_inputs;
 mod plugin_updates;
 mod plugins;
+mod projects;
 mod recent;
 mod rename;
 mod repositories;

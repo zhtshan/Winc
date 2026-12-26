@@ -497,6 +497,7 @@ pub fn run() {
         }
         // 从命令行打开的目录和文件同样记入「最近打开」。
         app.remember_workspace();
+        app.remember_project();
         // 启动后显示第一个文件，最后记入使它排在最前。
         for file in opened.files.iter().rev() {
             app.note_opened_file(file);

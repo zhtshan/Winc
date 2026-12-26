@@ -189,6 +189,8 @@ impl App {
 
         // 开在另一个窗口里：切到该窗口，不在当前窗口再打开。
         if self.focus_window_with(&folder) {
+            // 已经打开的项目再次打开时同样记入，从列表移除后可以这样找回。
+            self.update_state(move |state| state.add_project(&target));
             return;
         }
 
@@ -198,6 +200,7 @@ impl App {
                     self.apply_project(project);
                 }
                 self.show_files();
+                self.remember_project();
             }
             // 终端随原目录一起关掉（标签记入原目录的现场），有程序在运行时先确认。
             Some(_) => {
@@ -493,6 +496,15 @@ impl App {
         }
         self.update_window_title();
         self.remember_workspace();
+        self.remember_project();
+    }
+
+    /// 把打开的目录或项目文件记入项目列表。只在打开时记录：列表中移除后，不因改动附加目录
+    /// 等操作重新出现。
+    pub(crate) fn remember_project(&mut self) {
+        if let Some(root) = self.session_key() {
+            self.update_state(move |state| state.add_project(&root));
+        }
     }
 
     /// 关闭目录并回到开始页。调用方须先关闭所有标签，选择保留的未命名文档除外。

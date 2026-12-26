@@ -1197,6 +1197,7 @@ impl Winc {
             if let Some(app) = self.by_key(key) {
                 app.set_activation(token);
                 app.raise();
+                app.remember_project();
             }
             return Some(key);
         }
