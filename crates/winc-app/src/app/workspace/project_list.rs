@@ -51,14 +51,42 @@ impl App {
         }
     }
 
-    /// 项目列表从上到下的各行：每个项目一行，其下是它的终端。
+    /// 项目列表从上到下的各行：每个项目一行，其下是它的终端；收起的项目不列出终端。
     pub(crate) fn project_rows(&self) -> impl Iterator<Item = ProjectRow<'_>> {
         self.state.projects.iter().flat_map(|folder| {
-            let view = self.link.projects.iter().find(|v| v.folder == *folder);
+            let shown = !self.project_collapsed(folder);
+            let view = (self.link.projects.iter()).find(|v| shown && v.folder == *folder);
             let terminals = view.into_iter().flat_map(|v| &v.terminals);
             let terminals = terminals.map(move |t| ProjectRow::Terminal(folder, t));
             std::iter::once(ProjectRow::Project(folder)).chain(terminals)
         })
+    }
+
+    /// 项目 `folder` 的终端行是否已收起。
+    pub(crate) fn project_collapsed(&self, folder: &Path) -> bool {
+        self.state.collapsed_projects.iter().any(|p| p == folder)
+    }
+
+    /// 项目 `folder` 中是否有终端在运行程序。
+    pub(crate) fn project_busy(&self, folder: &Path) -> bool {
+        let view = self.link.projects.iter().find(|v| v.folder == folder);
+        view.is_some_and(|v| v.terminals.iter().any(|t| t.busy))
+    }
+
+    /// 点击第 `at` 行的箭头：收起或展开该项目的终端行。
+    pub(crate) fn toggle_project_row(&mut self, at: usize) {
+        let Some(ProjectRow::Project(folder)) = self.project_rows().nth(at) else {
+            return;
+        };
+        let collapsed = !self.project_collapsed(folder);
+        self.collapse_project(folder.to_path_buf(), collapsed);
+    }
+
+    fn collapse_project(&mut self, folder: PathBuf, collapsed: bool) {
+        self.change_recent(super::recent::RecentChange::CollapseProject(
+            folder, collapsed,
+        ));
+        self.request_redraw();
     }
 
     /// 点 (`x`, `y`)（逻辑像素）处的行号。
@@ -74,7 +102,10 @@ impl App {
         };
         let row = winc_layout::project_row(self.layout.projects, at);
         let (plus, more) = winc_layout::project_buttons(row);
+        let toggle =
+            (self.link.project_toggles.iter()).any(|&(row, rect)| row == at && rect.contains(x, y));
         match self.project_rows().nth(at) {
+            Some(ProjectRow::Project(_)) if toggle => Target::ProjectToggle(at),
             Some(ProjectRow::Project(_)) if plus.contains(x, y) => Target::ProjectAdd(at),
             Some(ProjectRow::Project(_)) if more.contains(x, y) => Target::ProjectMore(at),
             // 终端行的「×」与项目行的「…」位置相同。
@@ -154,9 +185,7 @@ impl App {
     pub(crate) fn project_spin_tick(&mut self, now: Instant) -> Option<Instant> {
         let spinning = self.window.handle.is_some()
             && self.layout.projects.w > 0.0
-            && self
-                .project_rows()
-                .any(|row| matches!(row, ProjectRow::Terminal(_, t) if t.busy));
+            && (self.state.projects.iter()).any(|folder| self.project_busy(folder));
         if !spinning {
             self.link.spin_due = None;
             return None;
@@ -207,6 +236,10 @@ impl App {
         match command {
             MenuCommand::ProjectNewTerminal => {
                 if let Some(from) = from {
+                    // 新终端要能在列表中看到。
+                    if self.project_collapsed(&folder) {
+                        self.collapse_project(folder.clone(), false);
+                    }
                     self.request_project(ProjectRequest::Terminal(from, folder, None));
                 }
             }

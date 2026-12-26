@@ -334,6 +334,7 @@ impl App {
             Target::ProjectName => Hover::ProjectName,
             Target::Project(at) => Hover::Project(at),
             Target::ProjectAdd(at) => Hover::ProjectAdd(at),
+            Target::ProjectToggle(at) => Hover::ProjectToggle(at),
             Target::ProjectMore(at) => Hover::ProjectMore(at),
             Target::ProjectClose(at) => Hover::ProjectClose(at),
             Target::SidebarButton => Hover::SidebarButton,
@@ -1340,6 +1341,8 @@ pub(in crate::app) enum Target {
     Project(usize),
     /// 项目行上的「+」。
     ProjectAdd(usize),
+    /// 项目列表中项目行的展开、收起箭头。
+    ProjectToggle(usize),
     /// 项目行上的「…」。
     ProjectMore(usize),
     /// 终端行上的「×」。

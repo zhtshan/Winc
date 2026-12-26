@@ -4,8 +4,12 @@ use super::*;
 use crate::app::Focus;
 use crate::app::workspace::project_list::ProjectRow;
 
+/// 项目名后运行状态图标占的宽度（逻辑像素）。
+const SPINNER: f32 = 14.0;
+
 /// 绘制项目列表栏：卡片里每个项目一行，其下是它的终端；当前项目高亮。指针所在的项目行和
-/// 当前项目行右端显示「+」「…」两个按钮。终端行有程序运行时图标换成转动的圆弧，悬停时右端
+/// 当前项目行右端显示「+」「…」两个按钮，项目名后显示展开、收起箭头；已收起的项目一直显示
+/// 箭头，其中有程序运行时箭头前另有转动的圆弧。终端行有程序运行时图标换成转动的圆弧，悬停时右端
 /// 显示「×」。
 pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
     let l = &app.layout;
@@ -21,6 +25,8 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
     frame.surface(card, p.sidebar_bg);
     let mut caret = None;
     let mut rename = app.terminal.rename.take();
+    let mut toggles = std::mem::take(&mut app.link.project_toggles);
+    toggles.clear();
     let current = app.session_path();
     for (at, entry) in app.project_rows().enumerate() {
         let row = winc_layout::project_row(card, at);
@@ -33,6 +39,7 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                 | Hover::ProjectAdd(i)
                 | Hover::ProjectMore(i)
                 | Hover::ProjectClose(i)
+                | Hover::ProjectToggle(i)
                 if i == at
         );
         match entry {
@@ -55,9 +62,36 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                 }
                 let name = app.recent_title(folder);
                 let color = if on { p.text } else { p.text_muted };
+                let collapsed = app.project_collapsed(folder);
+                let spins = collapsed && app.project_busy(folder);
+                let toggled = on || hovered || collapsed;
+                if toggled {
+                    right -= winc_layout::PROJECT_TOGGLE;
+                }
+                if spins {
+                    right -= SPINNER;
+                }
                 let text = Rect::new(row.x, row.y, right - row.x, row.h);
                 let clip = text.intersect(card);
-                ui_text(frame, app, row.x + 8.0, row, &name, color, clip);
+                let mut x = ui_text(frame, app, row.x + 8.0, row, &name, color, clip).min(right);
+                if spins {
+                    let center = (x + SPINNER / 2.0 + 2.0, row.y + row.h / 2.0);
+                    let turn = crate::icons::spin_turn();
+                    crate::icons::spinner(frame, center, 5.0, turn, p.accent, card);
+                    x += SPINNER;
+                }
+                if toggled {
+                    let toggle = winc_layout::project_toggle(row, x);
+                    let direction = match collapsed {
+                        true => crate::icons::Direction::Right,
+                        false => crate::icons::Direction::Down,
+                    };
+                    let over = app.pointer.hover == Hover::ProjectToggle(at);
+                    let color = if over { p.text } else { p.text_muted };
+                    let center = (toggle.x + toggle.w / 2.0, toggle.y + toggle.h / 2.0);
+                    crate::icons::chevron(frame, center, 6.5, direction, color, card);
+                    toggles.push((at, toggle));
+                }
             }
             ProjectRow::Terminal(folder, terminal) => {
                 draw_button(frame, p, row, card, hovered, false);
@@ -108,6 +142,7 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
         }
     }
     app.terminal.rename = rename;
+    app.link.project_toggles = toggles;
     if let Some(caret) = caret.map(|c| c.intersect(card)).filter(|c| c.w > 0.0) {
         app.ime.cursor = Some(caret);
     }

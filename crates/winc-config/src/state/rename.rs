@@ -60,6 +60,10 @@ impl State {
                 false => self.recent[at] = to.to_path_buf(),
             }
         }
+        if self.collapsed_projects.iter().any(|p| p == from) {
+            self.collapse_project(from, false);
+            self.collapse_project(to, true);
+        }
         if let Some(at) = self.projects.iter().position(|p| p == from) {
             match self.projects.iter().any(|p| p == to) {
                 true => _ = self.projects.remove(at),

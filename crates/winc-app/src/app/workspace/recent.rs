@@ -136,6 +136,8 @@ pub enum RecentChange {
     RemoveProject(PathBuf),
     /// 把项目列表中的目录（`.0`）上移（`.1` 为真）或下移一位。
     MoveProject(PathBuf, bool),
+    /// 收起（`.1` 为真）或展开项目列表中的目录（`.0`）。
+    CollapseProject(PathBuf, bool),
 }
 
 impl RecentChange {
@@ -144,6 +146,7 @@ impl RecentChange {
             Self::Clear => state.clear_recent(),
             Self::RemoveProject(folder) => state.remove_project(folder),
             Self::MoveProject(folder, up) => state.move_project(folder, *up),
+            Self::CollapseProject(folder, on) => state.collapse_project(folder, *on),
             Self::Folder(path) => state.remove_recent_folder(path),
             Self::File(path) => state.forget_file(path),
             Self::Alias(path, name) => state.set_recent_alias(path, name),
@@ -221,7 +224,8 @@ impl App {
             | RecentChange::Alias(..)
             | RecentChange::Pin(..)
             | RecentChange::RemoveProject(_)
-            | RecentChange::MoveProject(..) => {}
+            | RecentChange::MoveProject(..)
+            | RecentChange::CollapseProject(..) => {}
         }
     }
 

@@ -110,6 +110,8 @@ pub struct State {
     pub recent_files: Vec<PathBuf>,
     /// 项目列表栏中的项目（目录或项目文件），按加入的先后排列，不重复；所有窗口共用。
     pub projects: Vec<PathBuf>,
+    /// 项目列表中收起了终端行的项目。
+    pub collapsed_projects: Vec<PathBuf>,
     /// 最近列表的附加状态。
     recent_details: recent::RecentDetails,
     /// 各文件上次的位置，最近用到的在前，每个文件一条，最多 [`MAX_PLACES`] 条；所有窗口共用，

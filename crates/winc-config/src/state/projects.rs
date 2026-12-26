@@ -15,6 +15,15 @@ impl State {
     /// 从项目列表中移除 `folder`；磁盘上的文件和该目录的现场保留。
     pub fn remove_project(&mut self, folder: &Path) {
         self.projects.retain(|path| path != folder);
+        self.collapse_project(folder, false);
+    }
+
+    /// 收起（`collapsed` 为真）或展开 `folder` 在项目列表中的终端行。
+    pub fn collapse_project(&mut self, folder: &Path, collapsed: bool) {
+        self.collapsed_projects.retain(|path| path != folder);
+        if collapsed {
+            self.collapsed_projects.push(folder.to_path_buf());
+        }
     }
 
     /// 把 `folder` 在项目列表中上移（`up` 为真）或下移一位；已在两端或不在列表中时不改动。
@@ -30,6 +39,10 @@ impl State {
 
     /// 把列表中的 `from` 原位换成 `to`（目录另存为项目文件）；`from` 不在列表中时只加入 `to`。
     pub fn replace_project(&mut self, from: &Path, to: &Path) {
+        if self.collapsed_projects.iter().any(|path| path == from) {
+            self.collapse_project(from, false);
+            self.collapse_project(to, true);
+        }
         match self.projects.iter().position(|path| path == from) {
             Some(at) if !self.projects.iter().any(|path| path == to) => {
                 self.projects[at] = to.to_path_buf();
@@ -41,20 +54,29 @@ impl State {
 
     /// 读出状态文件中的项目列表；旧版本写入的文件没有这一项。
     pub(super) fn read_projects(&mut self, root: &BTreeMap<String, Json>) {
-        let items = root.get("projects").and_then(Json::as_array);
-        for path in items.into_iter().flatten().filter_map(Json::as_str) {
-            if !path.is_empty() {
-                self.add_project(Path::new(path));
-            }
+        let paths = |key| {
+            let items = root.get(key).and_then(Json::as_array);
+            let items = items.into_iter().flatten().filter_map(Json::as_str);
+            items.filter(|path| !path.is_empty()).map(Path::new)
+        };
+        for path in paths("projects") {
+            self.add_project(path);
+        }
+        for path in paths("collapsedProjects") {
+            self.collapse_project(path, true);
         }
     }
 
     /// 写入项目列表；为空时省略。
     pub(super) fn write_projects(&self, fields: &mut Vec<(&'static str, Json)>) {
-        if !self.projects.is_empty() {
-            let path = |p: &PathBuf| Json::String(p.to_string_lossy().into_owned());
-            let items = self.projects.iter().map(path).collect();
-            fields.push(("projects", Json::Array(items)));
+        for (key, list) in [
+            ("projects", &self.projects),
+            ("collapsedProjects", &self.collapsed_projects),
+        ] {
+            if !list.is_empty() {
+                let path = |p: &PathBuf| Json::String(p.to_string_lossy().into_owned());
+                fields.push((key, Json::Array(list.iter().map(path).collect())));
+            }
         }
     }
 }

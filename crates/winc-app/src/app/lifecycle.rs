@@ -206,4 +206,6 @@ pub(crate) struct AppLink {
     pub(crate) has_background: bool,
     /// 项目列表运行状态图标下一次重绘的时刻；没有运行中的终端时为 `None`。
     pub(crate) spin_due: Option<std::time::Instant>,
+    /// 上一帧项目列表中各展开、收起箭头的行号和位置。
+    pub(crate) project_toggles: Vec<(usize, cpui_render::Rect)>,
 }

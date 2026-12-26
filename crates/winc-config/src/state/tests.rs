@@ -397,7 +397,9 @@ fn projects_survive_a_reload_and_older_files_still_load() {
         state.add_project(folder);
     }
     state.clear_recent();
+    state.collapse_project(y, true);
     let mut read = State::parse(&state.to_json());
+    assert_eq!(read.collapsed_projects, [y]);
     assert_eq!(read.projects, [x, y]);
     read.replace_project(x, Path::new("/p/x.winc"));
     assert_eq!(read.projects, [Path::new("/p/x.winc"), y]);

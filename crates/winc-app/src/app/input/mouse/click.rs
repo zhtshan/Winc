@@ -342,6 +342,7 @@ impl App {
             let at = match self.target_at(x, y) {
                 Target::Project(at)
                 | Target::ProjectAdd(at)
+                | Target::ProjectToggle(at)
                 | Target::ProjectMore(at)
                 | Target::ProjectClose(at) => Some(at),
                 Target::ProjectList => None,
@@ -673,6 +674,7 @@ impl App {
             }
             Target::ProjectClose(at) => self.close_project_row(at),
             Target::ProjectAdd(at) => self.open_project_row_menu(at, true),
+            Target::ProjectToggle(at) => self.toggle_project_row(at),
             Target::ProjectMore(at) => self.open_project_row_menu(at, false),
             Target::ProjectList => {}
             Target::SidebarButton => self.toggle_sidebar(),

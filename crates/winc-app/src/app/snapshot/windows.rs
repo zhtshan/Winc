@@ -544,6 +544,28 @@ fn closing_the_window_also_closes_background_projects() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
+/// 点项目名后的箭头收起终端行，不切换项目；再点展开。
+#[test]
+fn the_project_chevron_collapses_and_expands_its_terminals() {
+    let (mut winc, key, a, b) = two_projects("windows-collapse-project");
+    super::terminal::show_terminal(winc.app(key), "");
+    winc.settle_for_test();
+    let app = winc.app(key);
+    let rows = app.project_rows().count();
+    assert_eq!(rows, 3);
+
+    for expected in [rows - 1, rows] {
+        shoot(app, "project-list-collapse");
+        let toggle = app.link.project_toggles[0].1;
+        click(app, (toggle.x + toggle.w / 2.0, toggle.y + toggle.h / 2.0));
+        assert_eq!(app.project_rows().count(), expected);
+    }
+    winc.settle_for_test();
+    assert_eq!(winc.keys(), [key]);
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
 /// 项目列表栏与侧栏、终端面板、插件面板同时打开时的布局截图。
 #[test]
 #[ignore = "只用于截图"]

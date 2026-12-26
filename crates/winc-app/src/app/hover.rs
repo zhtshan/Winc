@@ -31,6 +31,8 @@ pub enum Hover {
     Project(usize),
     /// 项目列表中第几行的「+」。
     ProjectAdd(usize),
+    /// 项目列表中第几行的展开、收起箭头。
+    ProjectToggle(usize),
     /// 项目列表中第几行的「…」。
     ProjectMore(usize),
     /// 项目列表中终端行的「×」。
