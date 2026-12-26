@@ -65,9 +65,9 @@ jobs:
 
   prepare:
     name: Prepare shared inputs
-    # Forks have no signing secrets; the later jobs need this one and are skipped with it.
+    # Forks package only on a manual run; the later jobs need this one and are skipped with it.
     if: >-
-      github.repository == 'DEEIX-AI/Winc'
+      (github.repository == 'DEEIX-AI/Winc' || github.event_name == 'workflow_dispatch')
       && (inputs.release_tag == '' || github.ref_type == 'tag')
     uses: ./.github/workflows/release-prepare.yml
     with:
