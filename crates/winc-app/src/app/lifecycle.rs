@@ -18,6 +18,7 @@ pub(super) mod command_menus;
 pub(super) mod corners;
 pub(in crate::app) mod damage;
 pub(super) mod events;
+mod handover;
 #[cfg(target_os = "macos")]
 mod install;
 pub(super) mod notice;

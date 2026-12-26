@@ -8,6 +8,7 @@
 mod launch;
 mod plugin_runs;
 mod plugin_watch;
+mod project_proto;
 mod quit;
 mod settings;
 pub use settings::{EditorRequest, LspSettingsAction};
@@ -27,7 +28,8 @@ use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopClosed, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
-use winc_config::State;
+use cpui_render::FontSystem;
+use winc_config::{Config, State};
 use winc_editor::Editor;
 
 use crate::app::{App, UserEvent, font_set};
@@ -527,6 +529,8 @@ pub struct Winc {
     dragged_over: Option<WindowKey>,
     /// 运行期间上一次记入状态文件的各窗口的目录，当前窗口的在最前（见 [`Winc::record_windows`]）。
     recorded_windows: Vec<PathBuf>,
+    /// 原型：共用一个系统窗口的两个项目（见 `project_proto`）。
+    proto: Option<project_proto::Pair>,
 }
 
 impl Winc {
@@ -555,6 +559,7 @@ impl Winc {
             launches: None,
             dragged_over: None,
             recorded_windows: Vec::new(),
+            proto: None,
         }
     }
 
@@ -1245,6 +1250,24 @@ impl Winc {
                 return None;
             }
         };
+        let key = self.add_app(template, config, fonts);
+        let app = self.by_key(key)?;
+        app.opening.cascade = cascade;
+        app.opening.fullscreen = fullscreen;
+        self.activate(key);
+        let app = self.by_key(key)?;
+        match &folder {
+            Some(folder) => app.open_folder_now(folder),
+            None => app.show_startup_view(),
+        }
+        app.set_activation(token);
+        app.resumed(event_loop);
+        self.refresh_shared();
+        Some(key)
+    }
+
+    /// 按 `template` 和 `config` 建立一个尚无系统窗口的 [`App`] 并加入。
+    fn add_app(&mut self, template: Template, config: Config, fonts: FontSystem) -> WindowKey {
         let mut editor = Editor::default();
         editor.tab_width = config.tab_width.unwrap_or(editor.tab_width);
         editor.set_indent_defaults(config.insert_spaces, config.tab_width);
@@ -1270,19 +1293,8 @@ impl Winc {
         app.apply_preview_state();
         app.store.state_path = template.state_path;
         app.backup.root = template.backup_root;
-        app.opening.cascade = cascade;
-        app.opening.fullscreen = fullscreen;
         self.add(key, app);
-        self.activate(key);
-        let app = self.by_key(key)?;
-        match &folder {
-            Some(folder) => app.open_folder_now(folder),
-            None => app.show_startup_view(),
-        }
-        app.set_activation(token);
-        app.resumed(event_loop);
-        self.refresh_shared();
-        Some(key)
+        key
     }
 
     /// 各窗口下一次要醒来的时刻里最早的一个。
@@ -1303,7 +1315,8 @@ impl ApplicationHandler<Envelope> for Winc {
         self.after_event(event_loop);
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, envelope: Envelope) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, mut envelope: Envelope) {
+        envelope.to = self.proto_recipient(envelope.to, &envelope.event);
         match envelope.event {
             UserEvent::Launched(launch, answer) => self.launched(event_loop, *launch, answer),
             UserEvent::Opened(targets) => self.opened(event_loop, &targets),
@@ -1442,7 +1455,9 @@ impl ApplicationHandler<Envelope> for Winc {
                 }
             }
         }
-        if let Some(app) = self.by_key(key) {
+        if !self.proto_switch(key, &event)
+            && let Some(app) = self.by_key(key)
+        {
             app.window_event(event_loop, id, event);
         }
         self.after_event(event_loop);
