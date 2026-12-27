@@ -155,6 +155,8 @@ pub(crate) enum TabEnd {
 pub(crate) struct TermTab {
     /// 标签编号，辅助进程用它区分各标签；面板内唯一。
     pub id: u16,
+    /// 标签的进程内单调实例号，避免编号回收或重启后误操作新标签。
+    pub(in crate::app) instance: u64,
     /// 屏幕上的行。
     pub rows: Vec<Line>,
     /// 光标在屏幕上的位置。
@@ -333,6 +335,7 @@ impl TermTab {
     pub fn new(id: u16, size: Size) -> TermTab {
         TermTab {
             id,
+            instance: 0,
             rows: vec![Line::default(); usize::from(size.rows)],
             cursor: Cursor {
                 visible: true,
@@ -1433,7 +1436,7 @@ fn is_word(c: char) -> bool {
 /// 一行里每个字：（起始格，占几格，字）。
 ///
 /// 组合字符并到前一个字里不单列。
-fn cell_chars(text: &str) -> Vec<(usize, usize, char)> {
+pub(super) fn cell_chars(text: &str) -> Vec<(usize, usize, char)> {
     let mut out = Vec::with_capacity(text.len());
     let mut col = 0;
     for (c, w) in cells(text) {

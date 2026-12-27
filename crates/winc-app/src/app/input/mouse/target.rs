@@ -117,6 +117,7 @@ impl App {
             self.hits.project,
             self.outline_divider(),
         ];
+        client.extend((0..self.panels.sections.placed.len()).map(|i| self.section_divider(i)));
         // 不由应用绘制标题栏时没有窗口按钮，`window_control_areas` 返回的矩形不对应任何控件。
         if self.window.controls {
             client.extend(self.window_control_areas().map(|(r, _)| r));
@@ -163,6 +164,9 @@ impl App {
                 .iter()
                 .map(|h| h.tab.intersect(self.tabs.view)),
         );
+        if l.plugin_toolbar.w > 0.0 {
+            controls.push(l.plugin_toolbar);
+        }
         if self.can_show_preview() {
             controls.push(l.preview);
         }
@@ -221,13 +225,7 @@ impl App {
                 && (self.settings_scrollbar_at(x, y).is_some()
                     || layout.title_strip().contains(x, y));
         }
-        if self
-            .preview
-            .markdown
-            .diagram
-            .as_ref()
-            .is_some_and(|v| v.area.contains(x, y))
-        {
+        if self.on_diagram_view(x, y) {
             return false;
         }
         matches!(
@@ -240,6 +238,7 @@ impl App {
                 | Target::PluginPanelDivider
                 | Target::GitPanel(crate::app::git::panel::PanelHit::Divider)
                 | Target::OutlineDivider
+                | Target::SectionDivider(_)
                 | Target::CommitDrawerDivider(_)
                 | Target::SplitDivider
                 | Target::PaneDivider(_)
@@ -276,7 +275,7 @@ impl App {
             .log
             .refs_popover
             .as_ref()
-            .is_some_and(|p| p.rect.contains(x, y))
+            .is_some_and(|p| p.rect.contains(x, y) && !self.covered_by_overlay(x, y))
         {
             return Hover::None;
         }
@@ -291,6 +290,9 @@ impl App {
         // 拖动文件树中的项或标签时没有悬停目标；文件树中高亮的是放置目标目录，而不是鼠标所在的行。
         match self.pointer.drag {
             Drag::Scrollbar { bar, .. } => return Hover::Scrollbar(bar),
+            Drag::MarkdownTocDivider { .. } => {
+                return Hover::MarkdownToc(crate::app::preview::markdown::TocTarget::Divider);
+            }
             Drag::DiffSplit { .. } => return Hover::None,
             _ if self.tree_dragging().is_some()
                 || self.commit_dragging().is_some()
@@ -384,6 +386,7 @@ impl App {
             Target::Sticky(row) => Hover::Sticky(row.depth),
             Target::Folded(line) => Hover::Folded(line),
             Target::HttpRun(line) => Hover::HttpRun(line),
+            Target::PluginNote(key) => Hover::PluginNote(key),
             Target::LongLine(line) => Hover::LongLine(line),
             Target::Blame(line) => Hover::Blame(line),
             Target::InlineBlame(line) => Hover::InlineBlame(line),
@@ -410,6 +413,7 @@ impl App {
             Target::PluginPanelDivider => Hover::PluginPanelDivider,
             Target::GitPanel(hit) => Hover::GitPanel(hit),
             Target::OutlineDivider => Hover::OutlineDivider,
+            Target::SectionDivider(index) => Hover::SectionDivider(index),
             Target::CommitDrawerDivider(drawer) => Hover::CommitDrawerDivider(drawer),
             Target::SplitDivider => Hover::SplitDivider,
             Target::PaneDivider(index) => Hover::PaneDivider(index),
@@ -445,6 +449,48 @@ impl App {
         self.active_shows_text() && matches!(self.target_at(x, y), Target::Editor)
     }
 
+    /// 返回指针处要查询释义的文字、它的起点与基线（逻辑像素）和字号：指针在选区上时为选中的文字，
+    /// 否则为所在的词，中文等连写的文字由系统分词。不在编辑区或终端的文字上时返回 `None`。
+    #[cfg(target_os = "macos")]
+    pub(in crate::app) fn look_up_target(&self) -> Option<(String, (f32, f32), f32)> {
+        // 选区更长时（字符）按词查询，词更长时不查询，不把大段文字交给系统。
+        const LIMIT: usize = 256;
+        if self.settings.open || self.overlays.has_dialog() {
+            return None;
+        }
+        let (x, y) = self.pointer.mouse;
+        let (text, row, size, metrics) = if self.over_editor_text() {
+            let doc = self.editor.active()?;
+            let at = self.pos_under(x, y)?;
+            let picked = Some((doc.selection.from(), doc.selection.to()))
+                .filter(|&(from, to)| (from..to).contains(&at) && to - from <= LIMIT);
+            let (mut from, mut to) =
+                picked.unwrap_or_else(|| winc_core::movement::word_at(doc.text(), at));
+            // 行尾之后的空白处归到行末，不在词上。
+            if !(from..to).contains(&at) || to - from > LIMIT {
+                return None;
+            }
+            if picked.is_none()
+                && let Some(word) =
+                    crate::macos::system_word_at(&doc.text_range(from, to)?, at - from)
+            {
+                (from, to) = (from + word.start, from + word.end);
+            }
+            let (left, top) = self.anchor_point(from)?;
+            let row = cpui_render::Rect::new(left, top, 0.0, self.fonts.line_height);
+            let text = doc.text_range(from, to)?;
+            (text, row, self.fonts.code, &self.metrics.mono)
+        } else if matches!(self.target_at(x, y), Target::Terminal) {
+            let (text, row) = self.terminal_text_under(x, y)?;
+            (text, row, self.fonts.terminal, &self.metrics.terminal)
+        } else {
+            return None;
+        };
+        let baseline = crate::view::baseline_in(row, metrics.ascent, metrics.descent);
+        text.contains(char::is_alphanumeric)
+            .then_some((text, (row.x, baseline), size))
+    }
+
     /// 鼠标在 `(x, y)` 时交不交给「未提交的更改」中的段：落在某一段的正文上，上面没有面板、
     /// 对话框、查找栏、滚动条等；按着鼠标拖动时一直交给按下的那一段。
     pub(in crate::app) fn combined_takes_pointer(&self, x: f32, y: f32) -> bool {
@@ -454,6 +500,17 @@ impl App {
         !self.settings.open
             && !self.overlays.has_dialog()
             && matches!(self.target_at(x, y), Target::CombinedBody | Target::Diff(_))
+    }
+
+    /// `(x, y)` 是否在浮于编辑区和侧栏之上的快速打开面板或在文件中查找的对话框上。
+    pub(in crate::app) fn on_floating_panel(&self, x: f32, y: f32) -> bool {
+        (self.overlays.picker.open && self.layout.picker.contains(x, y))
+            || self.search_dialog_part_at(x, y).is_some()
+    }
+
+    /// `(x, y)` 是否在盖住窗格和终端的面板上：快速打开面板、查找对话框或最大化的 Git 面板。
+    pub(in crate::app) fn panel_covers(&self, x: f32, y: f32) -> bool {
+        (self.git.panel.full && self.in_git_panel(x, y)) || self.on_floating_panel(x, y)
     }
 
     pub(super) fn target_at(&self, x: f32, y: f32) -> Target {
@@ -482,6 +539,8 @@ impl App {
         // 最大化的 Git 面板盖住了编辑区：编辑区里的补全、选区工具、改动卡片和冲突按钮在面板下面，
         // 不响应；提示条、快速打开面板和查找对话框仍在面板上面。
         let under_panel = self.git.panel.full && self.in_git_panel(x, y);
+        // 选区工具、改动卡片和冲突标记行上的按钮还画在快速打开面板和查找对话框下面。
+        let covered = || under_panel || self.on_floating_panel(x, y);
         // 链接地址的补全列表浮在文字上。
         if let Some(card) = self.hits.suggest_card
             && card.contains(x, y)
@@ -502,7 +561,7 @@ impl App {
         }
         if let Some(card) = self.hits.selection_card
             && card.contains(x, y)
-            && !under_panel
+            && !covered()
         {
             let tool = hit(&self.hits.selection_tools, x, y);
             return tool.map_or(Target::Blocked, Target::SelectionTool);
@@ -510,7 +569,7 @@ impl App {
         // 浮于编辑区之上的卡片和提示条：只响应其中的按钮，卡片的其余区域遮挡下方的部件。
         if let Some(card) = self.hits.changes_card
             && card.contains(x, y)
-            && !under_panel
+            && !covered()
         {
             return hit(&self.hits.changes, x, y).map_or(Target::Blocked, Target::Change);
         }
@@ -560,11 +619,15 @@ impl App {
         {
             return Target::LspTip(index);
         }
-        // 合并冲突的按钮既位于卡片上，也位于冲突标记行上。
-        if let Some(target) = hit(&self.hits.merge, x, y).filter(|_| !under_panel) {
+        // 合并冲突的按钮既位于卡片上，也位于冲突标记行上。卡片画在快速打开面板和查找对话框上面。
+        let on_merge_card = self.hits.merge_card.is_some_and(|card| card.contains(x, y));
+        if let Some(target) = hit(&self.hits.merge, x, y)
+            && !under_panel
+            && (on_merge_card || !covered())
+        {
             return Target::Merge(target);
         }
-        if self.hits.merge_card.is_some_and(|card| card.contains(x, y)) && !under_panel {
+        if on_merge_card && !under_panel {
             return Target::Blocked;
         }
         if let Some((card, buttons)) = &self.hits.conflict_card
@@ -624,6 +687,9 @@ impl App {
         // 大纲标题行的上沿跨在文件树和大纲之间，先于两者判定。
         if self.outline_divider().contains(x, y) {
             return Target::OutlineDivider;
+        }
+        if let Some(index) = self.section_divider_at(x, y) {
+            return Target::SectionDivider(index);
         }
         // 提交视图中提交历史、工作树与储藏区域的上沿分隔线，先于标题行和相邻列表判定。
         if let Some(drawer) = self.commit_drawer_divider_at(x, y) {
@@ -853,6 +919,9 @@ impl App {
             && rect.contains(x, y)
         {
             return Target::InlineBlame(line);
+        }
+        if let Some(key) = hit(&self.hits.plugin_notes, x, y) {
+            return Target::PluginNote(key);
         }
         if let Some(line) = self.latex_problem_at(x, y) {
             return Target::LatexProblem(line);
@@ -1178,6 +1247,12 @@ impl App {
             return Some((Scrollbar::Editor, grab(y, thumb.y, thumb.h)));
         }
 
+        // 差异的横向滚动条都在编辑区底部，合并差异计算其范围要遍历各段。
+        if (self.combined_active() || doc.diff.is_some())
+            && y < self.layout.editor.bottom() - SCROLLBAR_HIT
+        {
+            return None;
+        }
         if let Some(bars) = self.diff_hscroll() {
             return DIFF_HSCROLL
                 .iter()
@@ -1434,6 +1509,8 @@ pub(in crate::app) enum Target {
     ChangeMark(usize),
     /// `.http` 文件行号栏中发送请求的按钮，参数为请求行的行号（从 0 起）。
     HttpRun(usize),
+    /// 插件在行尾或行号栏显示的标注。
+    PluginNote(crate::app::plugins::code::NoteKey),
     /// 行号栏（包含折叠箭头）。
     Gutter,
     /// 行号栏左侧设置断点的位置，参数是行（从 0 起）。
@@ -1455,6 +1532,8 @@ pub(in crate::app) enum Target {
     GitPanel(crate::app::git::panel::PanelHit),
     /// 文件视图中大纲标题行的上沿。
     OutlineDivider,
+    /// 文件树下方第几个插件收缩栏的上沿。
+    SectionDivider(usize),
     /// 提交视图中提交历史、工作树或储藏区域的上沿分隔线。
     CommitDrawerDivider(crate::app::git::commit::CommitDrawer),
     /// 分栏预览中间的分隔线。

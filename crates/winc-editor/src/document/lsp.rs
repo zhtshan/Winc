@@ -1,5 +1,6 @@
 //! 文档的语言服务器状态，在同一处捕获编辑并移动诊断和未启用代码范围。
 
+mod folds;
 mod inlays;
 
 use std::cell::OnceCell;
@@ -34,6 +35,8 @@ pub(crate) struct Attached {
     inactive: RangeIndex<()>,
     /// 错误和警告起点所在的行，首次查询时由 `diagnostics` 计算；诊断更新或行的划分改变时清空。
     problems: OnceCell<ProblemLines>,
+    /// 服务器给出的折叠范围。
+    folds: folds::ServerFolds,
 }
 
 /// 文档与一个服务器之间的同步状态。
@@ -366,6 +369,7 @@ impl Document {
                     .retain(|link| link.server != server && link.live());
                 lsp.links.push(link);
                 lsp.forget_ranges(server);
+                lsp.folds.forget(server);
                 self.recount_run_problems();
             }
             None => {
@@ -374,6 +378,7 @@ impl Document {
                     diagnostics: Diagnostics::default(),
                     inactive: RangeIndex::default(),
                     problems: OnceCell::new(),
+                    folds: Default::default(),
                 }));
             }
         }
@@ -389,6 +394,7 @@ impl Document {
             return;
         }
         lsp.forget_ranges(server);
+        lsp.folds.forget(server);
         let removed = (self.text.rope()).and_then(|rope| self.inlays.remove(rope, Some(server)));
         if let Some(lines) = removed {
             self.inlays_changed(lines);
@@ -403,6 +409,7 @@ impl Document {
             lsp.links.retain(|link| link.server & PLUGIN != 0);
             lsp.diagnostics = Diagnostics::default();
             lsp.problems.take();
+            lsp.folds = Default::default();
         } else {
             self.lsp = None;
         }
@@ -465,6 +472,7 @@ impl Document {
             lsp.diagnostics = Diagnostics::default();
             lsp.inactive = RangeIndex::default();
             lsp.problems.take();
+            lsp.folds = Default::default();
             self.recount_run_problems();
         }
     }
@@ -631,13 +639,17 @@ impl Document {
         self.inlay_epoch
     }
 
-    /// 内联提示或颜色色块有变化：重新断开 `lines` 范围内的行，缓存的行宽随版本号之外的显示变化
-    /// 失效。
-    pub(super) fn inlays_changed(&mut self, lines: Range<usize>) {
-        let inlays = Some(&self.inlays);
-        let last = lines.end.saturating_sub(1).max(lines.start);
-        (self.parked).edit_wraps(&self.text, (lines.start, last, last), (&self.whole, inlays));
-        (self.folds).rewrap_lines(&self.text, lines, &self.whole, inlays);
+    /// 内联提示或颜色色块有变化时重新断开相关行，并使缓存的行宽失效。
+    pub(super) fn inlays_changed(&mut self, mut lines: Vec<usize>) {
+        lines.sort_unstable();
+        self.folds.edit_inlays(
+            &self.text,
+            &lines,
+            &self.whole,
+            &mut self.parked,
+            &self.inlays,
+        );
+        self.folds.refresh();
         self.invalidate_pending_wrap();
         self.inlay_epoch += 1;
     }

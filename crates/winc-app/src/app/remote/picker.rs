@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use winc_backend::Target;
+use winc_backend::{Target, remote};
 use winc_i18n::t;
 use winit::keyboard::{Key, NamedKey};
 
@@ -197,10 +197,7 @@ enum RowAction {
 type Listed = (Option<Target>, String, Result<Entries, String>);
 
 /// 后台读好的容器列表：所属主机（本机为 `None`），以及容器列表或失败的原因。
-type ListedContainers = (
-    Option<Target>,
-    Result<Vec<winc_backend::remote::Container>, String>,
-);
+type ListedContainers = (Option<Target>, std::io::Result<Vec<remote::Container>>);
 
 /// 后台读取目录与容器列表的结果，由 [`App::poll_remote_listings`] 取走。
 #[derive(Default)]
@@ -232,6 +229,19 @@ fn expand_home(typed: &str, home: &str) -> String {
             format!("{}{rest}", home.trim_end_matches('/'))
         }
         _ => typed.to_owned(),
+    }
+}
+
+/// 把 Windows 主机上的输入 `typed` 换成以 `/` 分隔的写法：绝对路径（`D:\work`、`D:/work`）换成
+/// `/D:/work`，保留末尾的分隔符，其他输入中的 `\` 换成 `/`。
+fn windows_input(typed: &str) -> String {
+    let path = winc_backend::host_path::from_windows_text(typed);
+    match path.and_then(|path| String::from_utf8(path).ok()) {
+        Some(path) if typed.ends_with(['/', '\\']) => path + "/",
+        Some(path) => path,
+        // 以 `\` 开头的是还没有输完的网络共享，换成 `/` 会立即进入根目录。
+        None if typed.starts_with('\\') => typed.to_owned(),
+        None => typed.replace('\\', "/"),
     }
 }
 
@@ -289,18 +299,26 @@ fn matching<'a>(names: &'a [String], typed: &str) -> Vec<&'a str> {
 fn entries(target: Option<&Target>, dir: &str) -> Result<Entries, String> {
     let path = located(target, dir);
     let listed = winc_backend::fs::read_dir(&path).map_err(|e| e.to_string())?;
+    let listed: Vec<_> = listed.flatten().collect();
+    // 各个符号链接指向的内容一次查完：远端的目录只需一次往返。
+    let links: Vec<PathBuf> = (listed.iter())
+        .filter(|entry| entry.kind.is_symlink())
+        .map(|entry| entry.path())
+        .collect();
+    let mut targets = winc_backend::fs::metadata_many(&links).into_iter();
     let mut found = Entries {
         folders: Vec::new(),
         files: Vec::new(),
     };
-    for entry in listed.flatten() {
-        let link = entry.kind.is_symlink();
-        let names = if entry.kind.is_dir() || link && winc_backend::fs::is_dir(entry.path()) {
-            &mut found.folders
-        } else if entry.kind.is_file() || link && winc_backend::fs::is_file(entry.path()) {
-            &mut found.files
-        } else {
-            continue;
+    for entry in listed {
+        let kind = match entry.kind.is_symlink() {
+            true => targets.next().and_then(Result::ok).map(|meta| meta.kind),
+            false => Some(entry.kind),
+        };
+        let names = match kind {
+            Some(kind) if kind.is_dir() => &mut found.folders,
+            Some(kind) if kind.is_file() => &mut found.files,
+            _ => continue,
         };
         // 远端的名字在虚拟路径中可能经过转义，取远端主机上的原名。
         let name = match target {
@@ -522,6 +540,11 @@ impl App {
                     .strip_prefix(dir.trim_end_matches('/'))
                     .and_then(|tail| tail.strip_prefix('/'))
                     .unwrap_or(&expanded);
+                let windows = (target.as_ref())
+                    .and_then(remote::host)
+                    .filter(|host| host.is_windows())
+                    .map(|_| windows_input(query));
+                let query = windows.as_deref().unwrap_or(query);
                 let filter = if let Some((path, filter)) = query.rsplit_once('/') {
                     *dir = walk(dir, home, if path.is_empty() { "/" } else { path });
                     if typed != child(&shorten(dir, home), filter) {
@@ -886,15 +909,18 @@ impl App {
                 Some(ContainerListing::Failed(error)) => {
                     Some(t!("workspace-picker-remote-failed", error = error.as_str()))
                 }
-                Some(ContainerListing::Ready(_)) if list.rows.is_empty() => Some(
-                    if typed.trim().is_empty() {
-                        t!("workspace-picker-remote-no-containers")
-                    } else {
-                        t!("workspace-picker-remote-no-matching-containers")
-                    }
-                    .to_owned(),
-                ),
-                Some(ContainerListing::Ready(_)) => None,
+                // 容器排在 SSH 主机之前，第一行不是容器时说明没有容器。
+                Some(ContainerListing::Ready(containers)) => {
+                    let first = list.rows.first().map(|row| &row.action);
+                    (!matches!(first, Some(RowAction::Host(_)))).then(|| {
+                        if containers.is_empty() || typed.trim().is_empty() {
+                            t!("workspace-picker-remote-no-containers")
+                        } else {
+                            t!("workspace-picker-remote-no-matching-containers")
+                        }
+                        .to_owned()
+                    })
+                }
             },
             Stage::Browse { target, dir, .. } => {
                 match list.listings.get(&(target.clone(), dir.clone())) {
@@ -1204,16 +1230,21 @@ impl App {
         }
         list.containers
             .insert(key.clone(), ContainerListing::Loading);
+        if let Some(host) = &key {
+            winc_backend::remote::set_identity(host, self.state.remote_key(host.as_str()));
+        }
         let results = Arc::clone(&self.remote.listed.containers);
+        let shell = self.format.formatter.shell().clone();
         self.spawn_blocking_then(UserEvent::RemoteListed, move || {
+            shell.resolve();
             let options = match &key {
-                Some(ssh_host) => winc_backend::remote::Ssh {
+                Some(ssh_host) => remote::Ssh {
                     batch: true,
-                    ..winc_backend::remote::Ssh::filling(ssh_host)
+                    ..remote::Ssh::filling(ssh_host)
                 },
-                None => winc_backend::remote::Ssh::default(),
+                None => remote::Ssh::default(),
             };
-            let listed = winc_backend::remote::list_containers(key.as_ref(), options);
+            let listed = remote::list_containers(key.as_ref(), options);
             let mut results = results.lock().unwrap_or_else(PoisonError::into_inner);
             results.push((key, listed));
         });
@@ -1302,7 +1333,10 @@ impl App {
             }
             let listing = match found {
                 Ok(found) => ContainerListing::Ready(found),
-                Err(error) => ContainerListing::Failed(error),
+                Err(e) if host.is_none() && e.kind() == std::io::ErrorKind::NotFound => {
+                    ContainerListing::Failed(t!("workspace-picker-remote-no-docker").to_owned())
+                }
+                Err(error) => ContainerListing::Failed(error.to_string()),
             };
             list.containers.insert(host, listing);
         }
@@ -1452,5 +1486,88 @@ mod tests {
             app.overlays.picker.remote().unwrap().stage,
             Stage::Hosts
         ));
+    }
+
+    /// 存在 SSH 主机入口时，缺少 docker、空容器列表（含筛选主机）仍显示消息，并由 `picker_parts`
+    /// 预留独立底行。
+    #[test]
+    fn container_picker_reserves_message_row_alongside_ssh_hosts() {
+        let mut app = App::for_test(
+            Default::default(),
+            winc_config::Config {
+                remote_enabled: Some(true),
+                ..Default::default()
+            },
+        );
+        app.show_remote_picker(Stage::Containers { host: None }, Purpose::Open);
+
+        // 模拟存在 SSH 主机行且本机 docker 命令不存在（NotFound）。
+        let ssh_host = Target::new("devbox").unwrap();
+        let ssh_row = || Row {
+            title: t!("workspace-picker-remote-containers-on", host = "devbox"),
+            detail: String::new(),
+            icon: RowIcon::Host,
+            removable: false,
+            hint: None,
+            action: RowAction::Containers(Some(ssh_host.clone())),
+        };
+        {
+            let mut results = app
+                .remote
+                .listed
+                .containers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            results.push((
+                None,
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "no docker",
+                )),
+            ));
+        }
+        app.poll_remote_listings();
+        app.overlays.picker.remote_mut().unwrap().rows = vec![ssh_row()];
+        app.overlays.picker.hits = vec![0];
+        assert_eq!(
+            app.remote_picker_message(),
+            Some(t!(
+                "workspace-picker-remote-failed",
+                error = t!("workspace-picker-remote-no-docker")
+            ))
+        );
+
+        let card = cpui_render::Rect::new(0.0, 0.0, 560.0, 120.0);
+        let base = winc_layout::PickerParts::new(card);
+        let with_msg = crate::app::workspace::picker::picker_parts(&app, card);
+        assert_eq!(with_msg.list.h, base.list.h - crate::app::PICKER_ROW);
+
+        // 本机无运行中容器时，即使输入筛选 SSH 主机，仍应提示「无运行中的容器」。
+        app.overlays
+            .picker
+            .remote_mut()
+            .unwrap()
+            .containers
+            .insert(None, ContainerListing::Ready(Vec::new()));
+        app.overlays.picker.input.set_text("devbox");
+        assert_eq!(
+            app.remote_picker_message(),
+            Some(t!("workspace-picker-remote-no-containers").to_owned())
+        );
+
+        // 存在容器但均不匹配当前筛选时，提示「无匹配的容器」。
+        app.overlays.picker.remote_mut().unwrap().containers.insert(
+            None,
+            ContainerListing::Ready(vec![remote::Container {
+                id: "aaa111".to_owned(),
+                name: "web".to_owned(),
+                image: "nginx".to_owned(),
+                status: "Up".to_owned(),
+            }]),
+        );
+        assert_eq!(
+            app.remote_picker_message(),
+            Some(t!("workspace-picker-remote-no-matching-containers").to_owned())
+        );
     }
 }

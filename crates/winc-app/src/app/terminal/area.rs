@@ -208,6 +208,14 @@ impl App {
         }
     }
 
+    /// 进入文档 `document` 对应的编辑器终端的标签重命名。
+    pub(in crate::app) fn open_editor_terminal_rename(&mut self, document: DocumentId) {
+        self.focus_editor_terminal_document(document);
+        if self.activate_editor_terminal() {
+            self.open_terminal_rename(self.terminal.active);
+        }
+    }
+
     /// 保证默认面板有停靠栏，返回上一次使用的栏；只有编辑器终端时新加一个空的面板栏。
     pub(in crate::app) fn ensure_terminal_panel_group(&mut self) -> usize {
         self.ensure_terminal_dock_group(Dock::Primary)
@@ -433,11 +441,7 @@ impl App {
             self.forget_terminal_tab(id);
         }
         self.tidy_terminal_groups();
-        if self.terminal.tab_count() == 0 && self.terminal.want.is_empty() {
-            self.terminal.client = None;
-            self.terminal.ready = false;
-            self.terminal.crashed = false;
-        }
+        self.terminal.release_idle_client();
     }
 
     /// 关闭指定编辑器终端标签前确认其中正在运行的程序，不影响其他终端。

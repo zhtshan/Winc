@@ -43,6 +43,8 @@ pub(in crate::app) enum Need {
     Selection,
     /// 命令读取或写入文本文档，当前没有文本文档。
     Document,
+    /// 命令读取围栏代码块，目标不是 Markdown 文档。
+    Markdown,
     /// 命令引用光标或选区的行号或列号，当前没有打开的文件。
     Line,
     /// 命令引用项目目录，当前没有打开项目。
@@ -147,16 +149,18 @@ pub(super) fn blocked(
         return Some(Blocked::Duplicate);
     }
     if !plugin.development
-        && state
+        && (state
             .plugin_source(&manifest.id)
             .and_then(winc_config::PluginSource::registry_status)
             == Some(&winc_config::RegistryStatus::Blocked)
+            || super::risks::is_blocked(&manifest.id, state.plugin_source(&manifest.id)))
     {
         return Some(Blocked::Revoked);
     }
     if !manifest.compatible {
         return Some(Blocked::Incompatible);
     }
+    let global_set = global.contains_key(&manifest.id);
     let global = global.get(&manifest.id).copied().unwrap_or(false);
     let requested = project.and_then(|project| {
         let active = project.active.get(&manifest.id)?;
@@ -167,10 +171,13 @@ pub(super) fn blocked(
     if !global && !loading && !matches!(requested, Some((_, true))) {
         return Some(Blocked::Off);
     }
+    // 官方插件自动安装时的批准只用于其工具，不能直接放行项目的启用请求。
+    let tools_only_approval = official::provides(plugin, state) && !global_set;
     let key = plugin.approval_key(&manifest.id);
-    if state
-        .plugin_grants(key, &manifest.version, &manifest.permissions)
-        .is_none()
+    if tools_only_approval
+        || state
+            .plugin_grants(key, &manifest.version, &manifest.permissions)
+            .is_none()
     {
         return Some(Blocked::NotApproved);
     }
@@ -291,13 +298,18 @@ fn clause_text(clause: Clause, when: &When, languages: &[&winc_syntax::Language]
 }
 
 /// 返回命令不能运行的原因 `need` 的说明。`command` 为该命令，`languages` 为可用的语言。
-fn need_text(need: Need, command: &PluginCommand, languages: &[&winc_syntax::Language]) -> String {
+pub(super) fn need_text(
+    need: Need,
+    command: &PluginCommand,
+    languages: &[&winc_syntax::Language],
+) -> String {
     match need {
         Need::Git => t!("settings-plugin-hidden-git").to_owned(),
         Need::File => t!("settings-plugin-hidden-file").to_owned(),
         Need::Targets => t!("settings-plugin-hidden-targets").to_owned(),
         Need::Selection => t!("settings-plugin-hidden-selection").to_owned(),
         Need::Document => t!("settings-plugin-hidden-document").to_owned(),
+        Need::Markdown => t!("settings-plugin-hidden-markdown").to_owned(),
         Need::Line => t!("settings-plugin-hidden-line").to_owned(),
         Need::Root => t!("settings-plugin-hidden-root").to_owned(),
         Need::HostOs => t!("settings-plugin-hidden-host-os").to_owned(),

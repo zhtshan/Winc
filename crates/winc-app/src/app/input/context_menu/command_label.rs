@@ -67,6 +67,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::MoveToSplitRight => t!("cmd-move-to-split-right"),
         MenuCommand::MoveToSplitDown => t!("cmd-move-to-split-down"),
         MenuCommand::MoveToNewWindow => t!("cmd-move-to-new-window"),
+        MenuCommand::CopyToNewWindow => t!("cmd-copy-to-new-window"),
         MenuCommand::MoveToOtherWindow => t!("cmd-move-to-other-window"),
         MenuCommand::CloseRight => t!("menu-close-tabs-right"),
         MenuCommand::CloseLeft => t!("menu-close-tabs-left"),
@@ -90,6 +91,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         | MenuCommand::PluginPick(_) => "",
         MenuCommand::PickPluginFolder => t!("settings-plugin-pick-folder"),
         MenuCommand::PickPluginArchive => t!("settings-plugin-pick-archive"),
+        MenuCommand::PluginCategory(category) => winc_layout::plugin_category_label(category),
         MenuCommand::InstallPluginGit => t!("settings-plugin-install-git"),
         MenuCommand::PickDevelopmentPluginFolder => t!("settings-plugin-install-development"),
         MenuCommand::NewPlugin => t!("settings-plugin-new"),
@@ -107,6 +109,9 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::RestartPluginProcess => t!("settings-plugin-restart-process"),
         MenuCommand::ShowPluginProcessLog => t!("settings-plugin-show-log"),
         MenuCommand::RemovePlugin => t!("settings-plugin-remove"),
+        MenuCommand::ReportPlugin | MenuCommand::ReportCommunityPlugin => {
+            t!("settings-plugin-report")
+        }
         MenuCommand::ImportThemeFile => t!("theme-import-file"),
         MenuCommand::ImportTheme(_) => "",
         MenuCommand::EditTheme => t!("menu-edit-theme"),
@@ -121,6 +126,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::LspInfo(_) | MenuCommand::LspLogOf(_) => "",
         MenuCommand::LspProblems => t!("lsp-problems"),
         MenuCommand::LspRevoke => t!("lsp-revoke"),
+        MenuCommand::LspInstallPlugin => t!("lsp-install-plugin"),
         MenuCommand::LspSilence => t!("lsp-silence"),
         MenuCommand::LspProblem(_)
         | MenuCommand::LspProblemFile(_)
@@ -136,12 +142,14 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         | MenuCommand::OpenRecent(_)
         | MenuCommand::ImportKeymap(_)
         | MenuCommand::ShowTab(_)
+        | MenuCommand::ShowTableSheet(_)
         | MenuCommand::CompareWithTab(_)
         | MenuCommand::LatexProblem(_)
         | MenuCommand::RunSelect(_)
         | MenuCommand::DebugSelect(_)
         | MenuCommand::NewTerminalShell(_)
         | MenuCommand::NewEditorTerminalShell(_)
+        | MenuCommand::PickTerminal(..)
         | MenuCommand::OpenRecentFile(_)
         | MenuCommand::PickSearchHistory(_)
         | MenuCommand::DefaultShell(Some(_))
@@ -159,6 +167,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         }
         MenuCommand::OutlinePosition(position) => winc_layout::outline_position_label(position),
         MenuCommand::MoveOutline(position) => winc_layout::outline_move_label(position),
+        MenuCommand::ToggleOutline => t!("workspace-outline-show"),
         MenuCommand::MoveAuxTabs(true) => t!("workspace-aux-move-right"),
         MenuCommand::MoveAuxTabs(false) => t!("workspace-aux-move-bottom"),
         MenuCommand::TerminalPosition(false) => t!("settings-terminal-position-bottom"),
@@ -201,6 +210,13 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::GitAddFile => t!("menu-git-add"),
         MenuCommand::GitCommitFile => t!("menu-git-commit-file"),
         MenuCommand::GitRollbackFile => t!("menu-git-roll-back"),
+        MenuCommand::GitResolveConflict(winc_editor::git::ConflictSide::Ours) => {
+            t!("git-conflict-use-current")
+        }
+        MenuCommand::GitResolveConflict(winc_editor::git::ConflictSide::Theirs) => {
+            t!("git-conflict-use-incoming")
+        }
+        MenuCommand::GitMarkResolved => t!("git-merge-mark-resolved"),
         MenuCommand::GitStashFiles => t!("menu-git-stash-files"),
         MenuCommand::CommitChangelistNew => t!("git-changelist-new"),
         MenuCommand::CommitChangelistRename => t!("git-changelist-rename"),
@@ -470,7 +486,8 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::ToolInstall => t!("format-install-link"),
         MenuCommand::ToolRemove => t!("format-tool-remove"),
         MenuCommand::ToolDisable => t!("format-tool-disable"),
-        MenuCommand::LspServerChoice(i) => winc_lsp::SERVERS.get(i).map_or("", |s| s.name),
+        // 文字由 `App::lsp_server_label` 给出。
+        MenuCommand::LspServerChoice(_) => "",
         MenuCommand::LspDefault => t!("settings-reset"),
         MenuCommand::LspAddServer => t!("settings-lsp-add-server"),
         MenuCommand::LspServerSettings => t!("settings-lsp-server-settings"),

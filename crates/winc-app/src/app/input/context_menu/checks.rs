@@ -76,6 +76,9 @@ impl App {
         if let MenuCommand::ShowTab(i) = command {
             return Some(self.editor.active == Some(i));
         }
+        if let MenuCommand::ShowTableSheet(i) = command {
+            return Some(self.active_table().is_some_and(|v| v.sheet == i));
+        }
         if let MenuCommand::DebugSelect(i) = command {
             return Some(self.debug_choice(&self.debug_choices()) == Some(i));
         }
@@ -150,7 +153,25 @@ impl App {
             return Some(self.config.outline != Some(false));
         }
         if command == MenuCommand::TerminalMaximize {
-            return Some(self.terminal.dock(self.terminal_action_dock()).maximized);
+            let dock = match &self.overlays.context_menu {
+                Some(ContextMenu {
+                    target: MenuTarget::TerminalMore(dock, _),
+                    ..
+                }) => *dock,
+                _ => self.terminal_action_dock(),
+            };
+            return Some(self.terminal.dock(dock).maximized);
+        }
+        if let MenuCommand::PickTerminal(index, pane) = command {
+            let active = !self.aux_tab_shown_in_group(self.terminal.group_at)
+                && self.terminal.active == index
+                && pane.is_none_or(|at| {
+                    self.terminal
+                        .tabs
+                        .get(index)
+                        .is_some_and(|tab| tab.pane_at() == at)
+                });
+            return Some(active);
         }
         if command == MenuCommand::MarkdownLineNumbers {
             return Some(self.markdown_line_numbers_on());
@@ -236,6 +257,9 @@ impl App {
                     .is_some_and(|(choice, _)| *choice == current)
             }
             MenuCommand::NamedTheme(dark, i) => self.theme_slot(dark) == i,
+            MenuCommand::PluginCategory(category) => {
+                self.settings.listed.plugin_category == category
+            }
             MenuCommand::PluginChoice(index) => match target {
                 Some(MenuTarget::PluginChoice(row)) => self
                     .plugin_setting(*row)
@@ -348,6 +372,7 @@ impl App {
                 })
             }
             MenuCommand::SplitPreviewPosition(position) => self.split_position() == position,
+            MenuCommand::ToggleOutline => self.config.outline != Some(false),
             MenuCommand::OutlinePosition(position) => {
                 self.config.outline_position.unwrap_or_default() == position
             }

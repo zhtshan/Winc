@@ -37,6 +37,7 @@ impl App {
                 self.run_code_process_action(&plugin, action);
             }
             MenuCommand::RemovePlugin => self.ask_remove_plugin(&path),
+            MenuCommand::ReportPlugin => self.open_report_plugin_dialog(&path),
             MenuCommand::PluginGrant(index, grant) => {
                 self.change_plugin_permission(&path, index, grant)
             }
@@ -54,6 +55,7 @@ impl App {
             MenuCommand::ViewCommunityOverview => {
                 self.open_market_doc(index, MarketDetailTab::Contents)
             }
+            MenuCommand::ReportCommunityPlugin => self.open_report_community_plugin_dialog(index),
             _ => {}
         }
     }
@@ -61,6 +63,11 @@ impl App {
     pub(super) fn run_plugin_target(&mut self, target: MenuTarget, command: MenuCommand) {
         match target {
             MenuTarget::InstallPlugin => self.run_install_plugin_command(command),
+            MenuTarget::PluginCategory => {
+                if let MenuCommand::PluginCategory(category) = command {
+                    self.set_plugin_category(category);
+                }
+            }
             MenuTarget::Plugin(path) => self.run_plugin_menu_command(command, path),
             MenuTarget::CommunityPlugin(index) => self.run_community_plugin_command(command, index),
             MenuTarget::PluginChoice(row) => self.run_plugin_choice_command(command, row),
@@ -79,6 +86,13 @@ impl App {
     ) -> Vec<MenuEntry> {
         if let Some(entries) = self.discover_menu_entries(target) {
             return entries;
+        }
+        if *target == MenuTarget::PluginCategory {
+            let categories = self.settings.listed.plugin_categories();
+            return std::iter::once(None)
+                .chain(categories.into_iter().map(Some))
+                .map(|category| MenuEntry::Item(MenuCommand::PluginCategory(category), true))
+                .collect();
         }
         let count = match target {
             MenuTarget::PluginChoice(row) => self

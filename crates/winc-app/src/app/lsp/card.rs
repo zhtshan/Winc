@@ -207,9 +207,14 @@ pub(super) struct CardState {
 
 impl App {
     pub(in crate::app) fn plugin_diagnostics_changed(&mut self) {
+        self.plugin_diagnostics_reported();
+        self.close_lsp_problems();
+    }
+
+    /// 代码插件报告了新的诊断：更新显示，打开着的问题菜单按打开时的内容保留。
+    pub(in crate::app) fn plugin_diagnostics_reported(&mut self) {
         self.lsp.bump_diagnostics();
         self.lsp.card.hovered.borrow_mut().take();
-        self.close_lsp_problems();
         self.request_redraw();
     }
 
@@ -309,7 +314,7 @@ impl App {
             || self
                 .card_actions(card.doc, card.revision, card.at)
                 .is_some_and(|actions| {
-                    actions.iter().any(|(_, action)| {
+                    actions.items.iter().any(|(_, action)| {
                         action.disabled.is_none()
                             && ActionGroup::of(action) == ActionGroup::QuickFix
                     })
@@ -359,10 +364,13 @@ impl App {
         self.lsp.card.probe = wanted;
         self.lsp.card.found = None;
         if let Some((_, _, at)) = wanted
-            && !self.request_lsp(Feature::CardActions(at), move |doc, caps| {
-                caps.interactive.code_actions.then_some(())?;
-                super::actions::actions_request(doc, caps, at..at)
-            })
+            && !self.request_lsp(
+                Feature::CardActions(at, self.action_revisions()),
+                move |doc, caps| {
+                    caps.interactive.code_actions.then_some(())?;
+                    super::actions::actions_request(doc, caps, at..at, None, true)
+                },
+            )
         {
             self.lsp.card.probe = None;
         }

@@ -297,7 +297,7 @@ impl Winc {
 
         let app = self.by_key(from)?;
         if app.is_blank() {
-            app.open_folder_now(&folder);
+            app.open_project_folder(&folder);
             app.relayout();
             app.request_redraw();
             self.refresh_shared();
@@ -313,7 +313,7 @@ impl Winc {
         slot.group = group;
         slot.shown = false;
         slot.adopted = false;
-        slot.app.open_folder_now(&folder);
+        slot.app.open_project_folder(&folder);
         self.switch_to(key);
         // 移交窗口时列表换成了原项目的那一份，其中没有刚添加的项目。
         self.by_key(key)?.remember_project();
@@ -372,9 +372,11 @@ impl Winc {
         let from_window = match event {
             UserEvent::TrafficLightsMoved => true,
             #[cfg(target_os = "macos")]
-            UserEvent::NativeText(_) => true,
+            UserEvent::NativeText(_) | UserEvent::LookUp => true,
             #[cfg(windows)]
-            UserEvent::SystemThemeChanged(_) | UserEvent::TitleBarNewFile => true,
+            UserEvent::SystemThemeChanged(_)
+            | UserEvent::TitleBarNewFile
+            | UserEvent::FileDrag(_) => true,
             _ => false,
         };
         let Recipient::Window(key) = to else {

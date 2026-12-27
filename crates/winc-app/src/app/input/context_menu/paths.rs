@@ -1,8 +1,30 @@
 //! 对文件和目录的操作：复制路径与引用、在目录中查找、改名、删除。菜单、快捷键和文件树共用。
 
+use winc_core::text::Lines;
+use winc_editor::diff_view::{DiffView, LEFT, RIGHT};
 use winc_i18n::t;
 
 use super::*;
+
+/// 返回文档 `doc` 的路径，以及选区的第一行和最后一行。文档没有路径时返回 `None`。
+fn document_reference(doc: &winc_editor::Document) -> Option<(PathBuf, (usize, usize))> {
+    let s = doc.selection;
+    Some((
+        doc.path.clone()?,
+        selected_lines(doc.text(), (s.anchor, s.head)),
+    ))
+}
+
+/// 返回选区 `(a, b)` 的第一行和最后一行，选区停在下一行行首时不算那一行。
+fn selected_lines(text: &impl Lines, (a, b): (usize, usize)) -> (usize, usize) {
+    let (start, end) = (a.min(b), a.max(b));
+    let (first, last) = (text.line_of(start), text.line_of(end));
+    if last > first && text.line_start(last) == end {
+        (first, last - 1)
+    } else {
+        (first, last)
+    }
+}
 
 impl App {
     /// Git 模块开着、`path` 在某个已知仓库里（见 [`App::repo_of`]），不一定是当前仓库。
@@ -36,10 +58,7 @@ impl App {
         let lines: Vec<String> = if relative {
             paths.iter().filter_map(|p| self.relative_path(p)).collect()
         } else {
-            paths
-                .iter()
-                .map(|p| winc_backend::native_lossy(p).into_owned())
-                .collect()
+            paths.iter().map(|p| winc_backend::host_text(p)).collect()
         };
         let lines = lines.iter().map(|line| separator.apply(line)).collect();
         let notice = if relative {
@@ -64,8 +83,9 @@ impl App {
             return;
         }
 
-        self.set_clipboard(lines.join("\n"), false);
-        self.flash(notice);
+        if self.try_copy_text(lines.join("\n")) {
+            self.flash(notice);
+        }
     }
 
     /// 复制代码引用：路径加行号，如 `src/app.rs:12`；选了几行时是 `src/app.rs:12-18`，选区停在
@@ -74,32 +94,54 @@ impl App {
     /// `absolute` 为 `true`（`⌘L`）时用完整路径，否则用相对于已打开目录的路径，文件不在目录里时
     /// 仍用完整路径。
     pub(in crate::app) fn copy_reference(&mut self, absolute: bool) {
+        if (self.in_combined_current(|app| app.copy_reference(absolute))).is_some() {
+            return;
+        }
         let Some(doc) = self.editor.active() else {
             return;
         };
-        let Some(path) = doc.path.clone() else {
+        let target = match doc.diff.as_deref() {
+            Some(view) => self.diff_reference(view),
+            None => document_reference(doc),
+        };
+        let Some((path, (first, last))) = target else {
             self.flash(t!("menu-copy-reference-unsaved"));
             return;
         };
-        let text = doc.text();
-        let s = doc.selection;
-        let (start, end) = (s.anchor.min(s.head), s.anchor.max(s.head));
-        let first = text.line_of(start);
-        let mut last = text.line_of(end);
-        if last > first && text.line_start(last) == end {
-            last -= 1;
-        }
         let path = (!absolute)
             .then(|| self.relative_path(&path))
             .flatten()
-            .unwrap_or_else(|| winc_backend::native_lossy(&path).into_owned());
+            .unwrap_or_else(|| winc_backend::host_text(&path));
         let reference = if last > first {
             format!("{path}:{}-{}", first + 1, last + 1)
         } else {
             format!("{path}:{}", first + 1)
         };
-        self.flash(t!("menu-copied-reference", reference = reference.as_str()));
-        self.set_clipboard(reference, false);
+        let notice = t!("menu-copied-reference", reference = reference.as_str());
+        if self.try_copy_text(reference) {
+            self.flash(notice);
+        }
+    }
+
+    /// 返回差异 `view` 中的选区对应的文件，以及第一行和最后一行。
+    ///
+    /// 左侧是 Git 中的旧版本时，行号换算为右侧对应的行，与引用的文件一致。尚未放置光标时取右侧
+    /// 第一行。
+    fn diff_reference(&self, view: &DiffView) -> Option<(PathBuf, (usize, usize))> {
+        if let Some(source) = self.diff_editing_doc(view) {
+            return document_reference(source);
+        }
+        let (side, range) = (view.read_selection).map_or((RIGHT, (0, 0)), |s| (s.side, s.range));
+        let lines = selected_lines(&view.side(side).text, range);
+        if let Some(path) = view.editable_path(side) {
+            return Some((path.to_path_buf(), lines));
+        }
+        let path = view.file_path()?.to_path_buf();
+        Some(if side == LEFT {
+            (path, (view.new_line_of(lines.0), view.new_line_of(lines.1)))
+        } else {
+            (path, lines)
+        })
     }
 
     /// 让全局搜索只搜索 `path` 所在的目录（`path` 是文件时取该文件所在的目录）。
@@ -220,7 +262,7 @@ impl App {
         match renamed {
             Ok(target) => {
                 self.renamed_on_disk(path, &target);
-                if self.name_input_holds_focus() {
+                if self.name_input_resumable() {
                     self.set_focus(Focus::Tree);
                 }
                 if let Some(index) = self.editor.workspace.as_ref().and_then(|w| w.selected) {
@@ -228,7 +270,7 @@ impl App {
                 }
             }
             // 焦点已移到别处：放弃这次输入，只提示原因。
-            Err(e) if !self.name_input_holds_focus() => self.flash(e.to_string()),
+            Err(e) if !self.name_input_resumable() => self.flash(e.to_string()),
             Err(e) => {
                 entry.error = Some(e.to_string());
                 self.panels.name_input = Some(entry);
@@ -273,9 +315,12 @@ impl App {
         }
 
         // 远端主机上和 WSL 发行版中的文件同样不经过废纸篓。
-        let permanent = permanent || crate::system::has_no_trash(&paths[0], cfg!(windows));
+        let no_trash = |path: &PathBuf| crate::system::has_no_trash(path, cfg!(windows));
+        let permanent = permanent || paths.iter().all(no_trash);
+        // 只有一部分不经过废纸篓时，也按无法恢复询问。
+        let unrecoverable = permanent || paths.iter().any(no_trash);
         if self.window.handle.is_some() {
-            let (message, detail, button) = self.delete_prompt(&paths, permanent);
+            let (message, detail, button) = self.delete_prompt(&paths, unrecoverable);
             self.show_confirm(&message, &detail, &button, move |ok| {
                 ok.then(|| UserEvent::Delete(paths.clone(), permanent))
             });
@@ -430,6 +475,10 @@ impl App {
             });
         }
 
+        let permanent = permanent
+            || deleted
+                .iter()
+                .any(|p| crate::system::has_no_trash(p, cfg!(windows)));
         let message = match deleted.as_slice() {
             [path] if permanent => t!(
                 "common-deleted-item",
@@ -443,8 +492,8 @@ impl App {
             many => t!("common-trash-moved-items", count = many.len()),
         };
         self.forget_recent(&deleted);
+        self.result_paths_changed(&deleted, true);
         self.picker_touched(deleted);
-        self.files_changed_under_results();
         self.flash(message);
         self.relayout();
         self.request_redraw();

@@ -75,6 +75,20 @@ impl ReadDirs {
                 }
             }
         }
+        // 界面语言包可以是目录，其中的语言文件同样读取。
+        let packs = (plugin.into_iter())
+            .filter(|plugin| plugin.compatible)
+            .flat_map(|plugin| &plugin.localizations);
+        for pack in packs {
+            let Some(dir) = inside(&root, &root.join(&pack.path)) else {
+                continue;
+            };
+            if dirs.0.contains_key(&dir) || dirs.0.len() < MAX_READ_DIRS {
+                dirs.0.entry(dir).or_default().all = true;
+            } else {
+                partial = true;
+            }
+        }
         (dirs, partial)
     }
 
@@ -147,6 +161,8 @@ fn referenced(plugin: &Plugin) -> impl Iterator<Item = &Path> {
             .chain(&plugin.grammar_fragments)
             .chain(plugin.snippets.iter().map(|file| &file.path))
             .chain(icons.clone())
+            .chain(plugin.file_icons.iter().map(|entry| &entry.icon))
+            .chain(plugin.localizations.iter().map(|pack| &pack.path))
             .map(PathBuf::as_path)
     })
 }

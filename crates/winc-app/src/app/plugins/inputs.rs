@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use winc_config::Json;
-use winc_config::plugin::{self, Input, InputType};
+use winc_config::plugin::{self, ContextVariable, Input, InputType};
 use winc_i18n::t;
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
@@ -54,6 +54,8 @@ pub(crate) enum PluginInputMode {
         command: Box<PluginCommand>,
         /// 触发命令时的目标对象。
         target: OwnedPluginTarget,
+        /// 预览代入的当前文件与项目变量，打开对话框时取得。
+        context: Vec<(ContextVariable, String)>,
     },
     /// 仅编辑并保存当前项目的记住值。
     Save,
@@ -63,6 +65,18 @@ pub(crate) enum PluginInputMode {
     Choose(Box<super::sources::PluginChoice>),
     /// 代码插件请用户输入的一个输入框，值为请求的序号。
     Ask(u64),
+    /// 举报恶意或风险插件。
+    Report(Box<super::risks::ReportTarget>),
+}
+
+fn check_report_desc_length(field: &mut PluginInputField) -> bool {
+    if field.text.text().trim().chars().count() > super::risks::MAX_REPORT_DESC_CHARS {
+        field.valid = false;
+        field.error = Some(t!("settings-plugin-report-too-long").to_owned());
+        field.show_error = true;
+        return false;
+    }
+    true
 }
 
 /// 下次打开的插件输入对话框实例编号；同一对话框重建或停靠恢复时保持不变。
@@ -94,6 +108,8 @@ pub(crate) struct PluginInputDialog {
     pub(crate) scroll: f32,
     /// 当前键盘焦点所在的部件。
     pub(crate) focus: PluginInputPart,
+    /// 当前是否由键盘导航触发焦点；仅在键盘导航时绘制焦点环。
+    pub(crate) keyboard: bool,
     /// 最近聚焦的字段行。选择插件时焦点离开各行后，Tab 回到这一行。
     pub(crate) row: usize,
     /// 当前鼠标悬停的部件。
@@ -118,6 +134,7 @@ impl PluginInputDialog {
             PluginInputMode::Dialog(_) => t!("settings-plugin-dialog-apply").into(),
             PluginInputMode::Choose(_) => self.choose_label().into(),
             PluginInputMode::Ask(_) => t!("plugin-input-ok").into(),
+            PluginInputMode::Report(_) => t!("settings-plugin-report-submit").into(),
         }
     }
 
@@ -242,7 +259,8 @@ impl App {
         let plugin_id = command.plugin_id.clone();
         let plugin_name = command.source.to_string();
         let mode = PluginInputMode::Run {
-            command: Box::new(command.with_context(&context)),
+            context: command.preview_values(&context),
+            command: Box::new(command),
             target: owned_target,
         };
         self.show_plugin_input_dialog(
@@ -317,17 +335,7 @@ impl App {
         if inputs.is_empty() {
             return None;
         }
-        let saved = self.config.plugins_settings.get(&manifest.id);
-        let settings = manifest
-            .settings
-            .iter()
-            .map(|setting| {
-                (
-                    setting.key.clone(),
-                    plugin::setting_text(setting.value(saved)),
-                )
-            })
-            .collect();
+        let settings = self.plugin_setting_texts(manifest);
         Some((manifest.name.clone(), inputs, settings))
     }
 
@@ -393,7 +401,9 @@ impl App {
             | Focus::Terminal
             | Focus::Settings
             | Focus::SidebarPage
-            | Focus::PanelPage) => focus,
+            | Focus::PanelPage
+            | Focus::DockPage
+            | Focus::SectionPage(_)) => focus,
             _ if self.settings.open => Focus::Settings,
             _ => Focus::Editor,
         };
@@ -421,6 +431,7 @@ impl App {
             remember,
             scroll: 0.0,
             focus,
+            keyboard: false,
             row: 0,
             hover: None,
             back,
@@ -492,11 +503,15 @@ impl App {
         let Some(dialog) = self.overlays.plugin_input.as_mut() else {
             return;
         };
+        let is_report = matches!(dialog.mode, PluginInputMode::Report(_));
         if let PluginInputPart::Field(index) = dialog.focus
             && let Some(field) = dialog.fields.get_mut(index)
         {
             field.show_error = true;
             validate_typed_field(field, dialog.base_dir.as_deref());
+            if is_report && index == 1 {
+                check_report_desc_length(field);
+            }
         }
         dialog.refresh_rows();
     }
@@ -548,6 +563,12 @@ impl App {
                 }
             }
         }
+        if matches!(dialog.mode, PluginInputMode::Report(_))
+            && let Some(field) = dialog.fields.get_mut(1)
+            && !check_report_desc_length(field)
+        {
+            all_ok = false;
+        }
         if !all_ok {
             self.request_redraw();
             return;
@@ -579,7 +600,9 @@ impl App {
                     self.settings.scroll_base = None;
                 }
             }
-            PluginInputMode::Run { command, target } => {
+            PluginInputMode::Run {
+                command, target, ..
+            } => {
                 if dialog.remember {
                     let save_project = project.clone();
                     let save_plugin = plugin_id.clone();
@@ -606,6 +629,19 @@ impl App {
             PluginInputMode::Ask(token) => {
                 let value = dialog.fields.first().map_or("", |field| field.text.text());
                 self.code_input_submitted(&plugin_id, token, value);
+            }
+            PluginInputMode::Report(target) => {
+                let category = dialog
+                    .fields
+                    .first()
+                    .map(|field| field.choice.clone())
+                    .unwrap_or_else(|| "other".to_owned());
+                let description = dialog
+                    .fields
+                    .get(1)
+                    .map(|field| field.text.text().trim().to_owned())
+                    .unwrap_or_default();
+                self.submit_plugin_report(*target, category, description);
             }
         }
         self.update_cursor_icon();
@@ -639,7 +675,9 @@ impl App {
             return false;
         }
         match &dialog.mode {
-            PluginInputMode::Run { command, target } => {
+            PluginInputMode::Run {
+                command, target, ..
+            } => {
                 let context = self.plugin_command_context_at(target.as_target());
                 let active = self.contributions();
                 context.root() == dialog.project.as_deref()
@@ -655,9 +693,10 @@ impl App {
                             .eq(dialog.fields.iter().map(|field| &field.spec))
                     })
             }
-            PluginInputMode::Dialog(_) | PluginInputMode::Choose(_) | PluginInputMode::Ask(_) => {
-                true
-            }
+            PluginInputMode::Dialog(_)
+            | PluginInputMode::Choose(_)
+            | PluginInputMode::Ask(_)
+            | PluginInputMode::Report(_) => true,
         }
     }
 
@@ -891,6 +930,9 @@ impl App {
         let Some(part) = layout.part_at(x, y) else {
             return;
         };
+        if let Some(dialog) = self.overlays.plugin_input.as_mut() {
+            dialog.keyboard = false;
+        }
         match part {
             PluginInputPart::Close | PluginInputPart::Cancel => self.close_plugin_input(),
             PluginInputPart::Confirm => self.submit_plugin_input(),

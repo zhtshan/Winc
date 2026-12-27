@@ -49,6 +49,9 @@ impl App {
         self.window.focused = false;
         self.window.occluded = true;
 
+        // 失去焦点时置上的现场待记录标记随窗口状态换给了 `to`，本项目的现场仍须记下。
+        self.window.session_due = true;
+
         to.adopt_window(first);
     }
 

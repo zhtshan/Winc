@@ -1,5 +1,7 @@
 //! 保存当前文档：`⌘S` 和「保存但不格式化」。
 
+use winc_editor::editorconfig::FileConfig;
+
 use super::*;
 
 impl App {
@@ -100,7 +102,7 @@ impl App {
 
     /// 同 [`Self::write_document_with`]；`as_is` 为真时不做保存前的整理（见
     /// `Document::tidy_for_save`），原样写出。
-    fn write_document_as(
+    pub(in crate::app) fn write_document_as(
         &mut self,
         id: DocumentId,
         to: Option<PathBuf>,
@@ -120,7 +122,8 @@ impl App {
         if self.saving(id) {
             // 排队再存的一次按普通保存整理：原样写出的不排队，等这次存完马上写。
             if background && to.is_none() && !as_is {
-                self.disk.saves.again.insert(id, quiet);
+                // 其中有一次不是自动保存时，不按自动保存处理。
+                *self.disk.saves.again.entry(id).or_insert(quiet) &= quiet;
                 return true;
             }
             self.wait_for_save(id);
@@ -128,7 +131,9 @@ impl App {
         // 另存为到已在其他标签中打开的文件时，两个标签对应同一个文件，但内容各自独立，
         // 先保存哪一个都会覆盖另一个的内容。因此对方有未保存的修改时不保存；对方没有修改时
         // 关闭对方的标签，内容以本次保存的为准。
-        let to = to.map(|path| self.editor.document_path(&path));
+        let destination = to.as_deref();
+        let to = destination.map(|path| self.editor.document_path(path));
+        let saved_as = to.is_some();
         let other = to.as_ref().and_then(|path| {
             self.editor
                 .documents
@@ -152,6 +157,15 @@ impl App {
             return false;
         };
         let target = to.as_deref().or(doc.path.as_deref());
+        // 改名、移动或删除的结果尚未返回时文档仍对应原来的路径，立即写入会重新创建已经移走的文件。
+        // 上一次保存因远端没有响应而未写完时，也不再提交一次。
+        if !saved_as
+            && (self.saving(id)
+                || !background && target.is_some_and(|path| self.file_work_affects(path)))
+        {
+            self.notify(NoticeKind::Warning, t!("plugin-page-files-busy"));
+            return false;
+        }
         let user_config = target.is_some_and(|path| self.is_user_config(path));
         if user_config && !self.check_user_config_encoding(doc.encoding) {
             return false;
@@ -159,7 +173,6 @@ impl App {
         let Some(doc) = self.editor.document_mut(id) else {
             return false;
         };
-        let saved_as = to.is_some();
         // 所有保存都经过这里：磁盘上的文件已被其他程序修改、用户还没选择保留哪一边时不写，
         // 切到该标签，由冲突卡片决定。关闭时选「保存」、保存时格式化期间才发现冲突，都在这里拦下。
         if !saved_as && doc.check_overwrite() {
@@ -172,6 +185,11 @@ impl App {
                 t!("workspace-save-conflict", name = name),
             );
             return false;
+        }
+        // 自动保存不改动已推迟的保存，后者写出时取最新的内容。
+        let deferred = &self.disk.file_work.deferred;
+        if quiet && background && !saved_as && deferred.iter().any(|(known, ..)| *known == id) {
+            return true;
         }
         // 项目配置（`.winc/config.json`）写了的以它为准，其次是用户设置；原样写出时不整理。
         let defaults = (!as_is).then(|| {
@@ -199,14 +217,10 @@ impl App {
             .and_then(|doc| doc.path.as_deref())
             .is_some_and(|path| self.file_work_affects(path));
         if background && to.is_none() && affected {
-            if !self
-                .disk
-                .file_work
-                .deferred
-                .iter()
-                .any(|(known, _)| *known == id)
-            {
-                self.disk.file_work.deferred.push((id, quiet));
+            let deferred = &mut self.disk.file_work.deferred;
+            match deferred.iter_mut().find(|(known, ..)| *known == id) {
+                Some(entry) => (entry.1, entry.2) = (entry.1 && quiet, as_is),
+                None => deferred.push((id, quiet, as_is)),
             }
             return true;
         }
@@ -218,6 +232,9 @@ impl App {
                 Ok(Some(mut job)) => {
                     if user_config {
                         job.require_private_permissions();
+                    }
+                    if background && quiet {
+                        job.keep_deleted();
                     }
                     self.save_in_background(id, job, quiet);
                     if background {
@@ -246,7 +263,10 @@ impl App {
                 None => doc.save(),
             }
         };
-        let name = doc.name().into_owned();
+        let name = match (&result, destination) {
+            (Err(_), Some(path)) => winc_editor::display_name(path).into_owned(),
+            _ => doc.name().into_owned(),
+        };
 
         match result {
             Ok(()) => {
@@ -276,6 +296,42 @@ impl App {
         }
     }
 
+    /// 把未命名的文档 `id` 保存为远端主机上的文件 `path`，在后台写出，返回是否已经开始写。
+    ///
+    /// `found` 是在后台取得的该文件的信息，文件不存在时为 `None`，`config` 是同时读取的
+    /// `.editorconfig` 设置。写入失败时文档仍对应该文件，内容仍未保存，可以再次保存。
+    pub(in crate::app) fn save_to_remote(
+        &mut self,
+        id: DocumentId,
+        path: PathBuf,
+        found: Option<&winc_backend::fs::Metadata>,
+        config: FileConfig,
+    ) -> bool {
+        // 同一个文件已在其他标签中打开时，规则与另存为相同。
+        let other = (self.editor.documents.iter())
+            .find(|doc| doc.id != id && doc.path.as_ref() == Some(&path))
+            .map(|doc| (doc.id, doc.is_dirty()));
+        match other {
+            Some((_, true)) => {
+                let name = winc_editor::display_name(&path);
+                let message = t!("workspace-save-as-dirty-elsewhere", name = name);
+                self.notify(NoticeKind::Error, message);
+                return false;
+            }
+            Some((other, false)) => self.close_documents(&[other]),
+            None => {}
+        }
+        let Some(doc) = self.editor.document_mut(id).filter(|d| d.path.is_none()) else {
+            return false;
+        };
+        doc.assign_path(path, found, config);
+        if found.is_none() {
+            self.disk.saves.creating.insert(id);
+        }
+        self.watch_document_dirs();
+        self.write_document_with(id, None, false, true)
+    }
+
     /// 同步保存和插件事务写入成功后，统一通知文档订阅者和工作区。
     pub(in crate::app) fn document_written(
         &mut self,
@@ -300,6 +356,7 @@ impl App {
         }
         self.snippet_file_saved(id);
         self.theme_file_saved(id);
+        self.search_dialog_file_saved(id);
         if saved_as {
             if let Some(other) = other {
                 self.close_documents(&[other]);
@@ -312,6 +369,7 @@ impl App {
                 ws.refresh_paths(std::slice::from_ref(path));
             }
             self.picker_touched(path.into_iter().collect());
+            self.watch_document_dirs();
         } else if let Some(path) = self.editor.document(id).and_then(|d| d.path.clone())
             && self
                 .editor

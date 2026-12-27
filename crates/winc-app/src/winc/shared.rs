@@ -60,6 +60,8 @@ pub struct Shared {
     pub(crate) lsp: Rc<RefCell<crate::app::lsp::Hub>>,
     /// 各窗口共同使用的语言服务器许可。
     pub(crate) lsp_policy: crate::app::lsp::Policy,
+    /// 各窗口共用的官方插件安装进度。
+    pub(crate) official: crate::app::plugins::OfficialInstalls,
     /// 各窗口共用的保存后命令运行记录。
     pub(crate) plugin_save_runs: RefCell<crate::app::plugins::save_commands::SaveRuns>,
     /// 各窗口打开的目录；每处理完一个事件刷新一次。
@@ -67,7 +69,7 @@ pub struct Shared {
     /// 各窗口加入工作区的附加目录；与 `roots` 一同刷新。
     pub(super) extra: RefCell<Vec<(WindowKey, PathBuf)>>,
     /// 各窗口打开的项目文件；每处理完一个事件刷新一次。
-    pub(super) projects: RefCell<Vec<PathBuf>>,
+    pub(super) projects: RefCell<Vec<(WindowKey, PathBuf)>>,
     /// 各窗口已打开文档的路径（各窗口文档记录的写法，见 `Editor::document_path`）；每处理完
     /// 一个事件刷新一次。
     pub(super) documents: RefCell<Vec<(WindowKey, PathBuf)>>,
@@ -169,7 +171,8 @@ impl Shared {
         let roots = roots
             .iter()
             .flat_map(|(_, root)| [Some(root.clone()), real(root)]);
-        let projects = self.projects.borrow().clone();
+        let projects = self.projects.borrow();
+        let projects = projects.iter().map(|(_, project)| project.clone());
         roots.flatten().chain(projects).collect()
     }
 

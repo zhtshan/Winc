@@ -97,6 +97,10 @@ pub enum Hover {
     GitPanel(git::panel::PanelHit),
     /// 文件视图中大纲标题行的上沿（上下拖动可调整大纲的高度）。
     OutlineDivider,
+    /// 文件树下方第几个插件收缩栏的标题行。
+    Section(usize),
+    /// 第几个插件收缩栏的上沿（上下拖动可调整它的高度）。
+    SectionDivider(usize),
     /// 调试面板中的按钮或行。
     Debug(debug::DebugHit),
     /// 问题面板中的第几条诊断。
@@ -152,6 +156,8 @@ pub enum Hover {
     Folded(usize),
     /// `.http` 文件行号栏中发送请求的按钮，参数是请求行的行号（从 0 起）。
     HttpRun(usize),
+    /// 插件在行尾或行号栏显示的标注。
+    PluginNote(plugins::code::NoteKey),
     /// 超长行截断说明中的「显示整行」，参数是行号（从 0 起）。
     LongLine(usize),
     /// 滚动条的可点击区域。
@@ -189,13 +195,17 @@ impl Hover {
             self,
             Hover::TreeTool(_)
                 | Hover::TerminalHeader(
-                    terminal::HeaderHit::Position
+                    terminal::HeaderHit::New
+                        | terminal::HeaderHit::Tab(_)
+                        | terminal::HeaderHit::Pane(..)
+                        | terminal::HeaderHit::More
+                        | terminal::HeaderHit::OutlineFold
+                        | terminal::HeaderHit::AuxClose(_)
                         | terminal::HeaderHit::SearchDialog
                         | terminal::HeaderHit::Maximize
-                        | terminal::HeaderHit::Editor
                         | terminal::HeaderHit::Panel
                         | terminal::HeaderHit::Split
-                        | terminal::HeaderHit::ShellMenu
+                        | terminal::HeaderHit::TerminalPicker
                         | terminal::HeaderHit::Find(_)
                         | terminal::HeaderHit::Hide
                         | terminal::HeaderHit::Run(_),
@@ -204,6 +214,7 @@ impl Hover {
                     StatusItem::Position
                         | StatusItem::Debug
                         | StatusItem::Lsp
+                        | StatusItem::Remote
                         | StatusItem::PluginPanel(_)
                         | StatusItem::Plugin(_)
                 )
@@ -246,7 +257,9 @@ impl Hover {
                         | debug::DebugHit::CopyOutput
                         | debug::DebugHit::ClearOutput
                 )
-                | Hover::MarkdownToc(preview::markdown::TocTarget::Pin)
+                | Hover::MarkdownToc(
+                    preview::markdown::TocTarget::Pin | preview::markdown::TocTarget::Heading(_),
+                )
                 | Hover::MarkdownInsert(..)
                 | Hover::MarkdownLink(_)
                 | Hover::MarkdownLinkText(_)
@@ -315,6 +328,7 @@ impl Hover {
                 )
                 | Hover::Blame(_)
                 | Hover::InlineBlame(_)
+                | Hover::PluginNote(_)
                 | Hover::PickerPart(
                     PickerPart::Pull
                         | PickerPart::StarRow(_)
