@@ -37,12 +37,15 @@ jobs:
           node --input-type=module <<'JS'
           import { appendFileSync } from 'node:fs';
           import { channelOf } from './release/common/config.mjs';
+          import { releaseChanges } from './release/common/notes.mjs';
           import { currentReleaseSource } from './release/common/source.mjs';
           import { workspaceVersion } from './release/common/version.mjs';
           const { sha, releaseTag: tag } = currentReleaseSource();
           const version = workspaceVersion();
           if (tag && tag !== `v${version}`) throw new Error(`Tag ${tag} does not match the VERSION file ${version}`);
           const channel = channelOf(version);
+          // A release without notes fails here, before the platform builds.
+          if (tag) releaseChanges(version);
           appendFileSync(process.env.GITHUB_OUTPUT, `sha=${sha}\nrelease-tag=${tag}\nchannel=${channel}\n`);
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Source: ${sha}\n\nVersion: ${version} (${channel})\n`);
           JS

@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 
 import { releaseAssets, releasePlatforms, requireFile } from "./collect-assets.mjs";
 import { channelOf } from "./config.mjs";
+import { releaseChanges } from "./notes.mjs";
 import { serverAsset, serverSystems } from "./servers.mjs";
 import { workspaceVersion } from "./version.mjs";
 
@@ -71,7 +72,7 @@ function existingDraft(releases, tag) {
   return matches[0];
 }
 
-export function releaseNotes(version, { tag = `v${version}`, repository = "DEEIX-AI/Winc" } = {}) {
+export function releaseNotes(version, { tag = `v${version}`, repository = "DEEIX-AI/Winc", changes = "" } = {}) {
   const stem = `Winc-${version}`;
   const base = `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}`;
   const link = (label, file) => `[${label}](${base}/${encodeURIComponent(file)})`;
@@ -89,16 +90,7 @@ export function releaseNotes(version, { tag = `v${version}`, repository = "DEEIX
     link(".rpm", `${stem}-linux-arm64.rpm`),
     ...(archArm64 ? [link("Arch", archArm64.name)] : []),
   ].join(" · ");
-  const header = channelOf(version) === "stable"
-    ? `<!-- Write English release notes above <details> and Simplified Chinese inside <details>. -->
-
-<details>
-<summary>中文更新日志</summary>
-
-</details>
-
-`
-    : "";
+  const header = changes ? `${changes}\n\n` : "";
   return `${header}### ⏬ Download
 
 #### macOS
@@ -144,6 +136,7 @@ async function main() {
   if ((publish || keepNightly > 0) && channel !== "nightly") {
     throw new Error("--publish and --keep-nightly are allowed only for nightly releases");
   }
+  const changes = releaseChanges(version, process.cwd());
   const files = await assembleRelease({ version, tag, directory });
   // A dry run exercises manifest/checksum generation without a GitHub write.
   if (args.includes("--dry-run")) {
@@ -166,7 +159,7 @@ async function main() {
     // can require workflow-write permission, which GITHUB_TOKEN cannot grant.
     const body = {
       tag_name: tag, name: tag, draft: true,
-      prerelease: version.includes("-"), body: releaseNotes(version, { tag, repository }),
+      prerelease: version.includes("-"), body: releaseNotes(version, { tag, repository, changes }),
     };
     release = JSON.parse(gh(["api", "--method", "POST", `repos/${repository}/releases`, "--input", "-"], JSON.stringify(body)));
   }

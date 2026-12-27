@@ -25,6 +25,12 @@ of releasing it again. To retry a failed build, rerun the Release workflow on th
 | `release/windows/` | `package.ps1` (NSIS, MSI, portable zip), `sign.ps1`, `signpath.ps1`, `verify.ps1`, installer templates |
 | `release/common/` | Shared by all platforms: version, build config, update signing, remote servers, asset staging, publication |
 
+## Release notes
+
+Before tagging, write the changes in `release/notes/<version>.md`: English first, then Simplified
+Chinese inside `<details>`. The file goes above the download table of the draft release. A tagged
+build without it fails, except nightly builds.
+
 ## Version and source
 
 The release version is the single line of the `VERSION` file at the repository root. To prepare a
