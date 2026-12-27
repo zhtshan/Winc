@@ -376,6 +376,11 @@ fn server_url(channels: &str, system: &str) -> Option<String> {
     let (_, base) = channels.split_whitespace().next()?.split_once('=')?;
     let base = base.trim_end_matches('/');
     let version = winc_version::VERSION;
+    // GitHub 的 `latest` 只含最新版本的文件，服务进程须按本版本的 tag 取。
+    let base = match base.strip_suffix("/releases/latest/download") {
+        Some(repository) => format!("{repository}/releases/download/v{version}"),
+        None => base.to_owned(),
+    };
     (!base.is_empty()).then(|| format!("{base}/{SERVER_PREFIX}{version}-{system}"))
 }
 

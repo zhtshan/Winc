@@ -44,3 +44,12 @@ fn manual_import_verifies_checksum_and_stores_in_cache() {
     );
     assert_eq!(read(&stored, &listed).as_deref(), Some(&b"winc-binary"[..]));
 }
+
+#[test]
+fn server_downloads_from_a_github_latest_channel_use_the_version_tag() {
+    let channels = "stable=https://github.com/o/r/releases/latest/download";
+    let version = winc_version::VERSION;
+    let url = server_url(channels, "Linux-x86_64").unwrap();
+    let tagged = format!("https://github.com/o/r/releases/download/v{version}/");
+    assert!(url.starts_with(&tagged), "{url}");
+}
