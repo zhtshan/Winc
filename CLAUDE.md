@@ -14,7 +14,7 @@ cargo build -p winc-pty                # 使用终端前需构建一次：`cargo
 
 cargo xtask test                       # 检查分层和文件行数，再测试相对 HEAD 有改动的 crate
                                        # 及依赖它们的 crate（仅 macOS 和 Linux）
-cargo xtask test --base dev -- <测试名> # 与指定提交比较；-- 之后的参数传给测试程序
+cargo xtask test --base custom -- <测试名> # 与指定提交比较；-- 之后的参数传给测试程序
 cargo test -p winc-core <测试名>        # 运行某个 crate 中的单个测试
 ```
 
@@ -91,12 +91,45 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 - `winc-app/src/app/snapshot/` 中的界面测试驱动一个离屏渲染的 `App`。设置 `WINC_SNAPSHOT_DIR` 可保存
   截图；只用于截图的测试标了 `#[ignore]`，用 `cargo test -p winc-app <测试名> -- --ignored` 运行。
 
-## Git 与 Pull Request
+## 分支与 Git
 
-- 从 `dev` 建分支，PR 也提交到 `dev`。合并到 `main` 即触发发布，版本号是 `VERSION` 文件中的那一行，
-  各 crate 不带版本号。见 `release/README.md`。
+本仓库是 `DEEIX-AI/Winc` 的 fork。
+
+| 分支 | 用途 | 规则 |
+|---|---|---|
+| `dev` | 跟随上游 `dev` | 只比上游多 fork 的 CI 提交，不在此开发 |
+| `custom` | 长期定制分支，也是发版分支 | 功能合并到这里 |
+| `feat/*` | 单个功能 | 从 `custom` 建分支，完成后合回 `custom` |
+
+- 上游发布新版本后，把它的发布 tag（如 `v0.4.0`）合并到 `custom`，不要合并上游 `dev` 上未发布的
+  提交。
+- 同步 `dev`（会改写历史，需要强制推送）：
+
+  ```bash
+  git fetch git@github.com:DEEIX-AI/Winc.git dev
+  git rebase FETCH_HEAD dev
+  git push --force-with-lease origin dev
+  ```
+
 - 提交标题和 PR 标题的格式为 `type: subject`：使用英文祈使句，只能包含可打印的 ASCII 字符，不写括号
   scope。`type` 可选 `build`、`chore`、`ci`、`docs`、`feat`、`fix`、`perf`、`refactor`、`revert`、
   `style`、`test`。CI 检查每个提交。
-- PR 必须关联 issue（`Fixes #123`），否则会被转为草稿。按 `.github/pull_request_template.md` 填写，
-  有可见变化时附上改动前后的截图。
+- PR 提交到 `custom`，按 `.github/pull_request_template.md` 填写，有可见变化时附上改动前后的截图。
+
+## 发版
+
+在 `custom` 上从 tag 发版，不使用 `main`。版本号是 `VERSION` 文件中的那一行，各 crate 不带版本号。
+
+1. 修改 `VERSION`。版本号不带后缀（如 `0.4.101`）：带 `-` 的版本按预发布处理，不从本仓库检查更新。
+2. 写 `release/notes/<版本号>.md`：中文在前，英文放在 `<details>` 内。缺少该文件时构建失败。
+3. 提交到 `custom`，打附注 tag `v<版本号>`，推送分支和 tag。
+4. 手动触发构建（fork 中推送 tag 不会自动构建）：
+
+   ```bash
+   gh workflow run release.yml -R zhtshan/Winc --ref refs/tags/v<版本号>
+   ```
+
+5. 构建生成草稿 Release，在 GitHub 页面发布后，已安装的应用才能检查到更新。
+
+更新地址由 `release/common/config.mjs` 的 `channelBase` 决定。流程细节见 `release/README.md`，其中
+关于合并到 `main` 触发发布的部分是上游的流程。

@@ -27,8 +27,8 @@ of releasing it again. To retry a failed build, rerun the Release workflow on th
 
 ## Release notes
 
-Before tagging, write the changes in `release/notes/<version>.md`: English first, then Simplified
-Chinese inside `<details>`. The file goes above the download table of the draft release. A tagged
+Before tagging, write the changes in `release/notes/<version>.md`: Simplified Chinese first, then
+English inside `<details>`. The file goes above the download table of the draft release. A tagged
 build without it fails, except nightly builds.
 
 ## Version and source
