@@ -343,7 +343,7 @@ impl App {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 impl App {
     /// 测试用：把插件 `plugin` 的页面声明为面板页面并展开面板。
     pub(in crate::app) fn fake_panel_page(&mut self, plugin: &str) {

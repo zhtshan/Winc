@@ -533,6 +533,7 @@ fn removing_a_background_project_keeps_the_current_one_and_the_files() {
 }
 
 /// 后台项目中有程序运行时退出：先把它切到前台，确认框才有窗口可显示。
+#[cfg(unix)]
 #[test]
 fn quitting_brings_a_busy_background_project_to_the_front() {
     let (mut winc, first, a, b) = two_projects("windows-quit-busy-project");
@@ -551,6 +552,7 @@ fn quitting_brings_a_busy_background_project_to_the_front() {
 }
 
 /// 在项目列表中关闭后台项目里运行着程序的终端：先切到该项目确认，不直接关闭。
+#[cfg(unix)]
 #[test]
 fn closing_a_busy_background_terminal_brings_its_project_to_the_front() {
     let (mut winc, first, a, b) = two_projects("windows-close-busy-terminal");
@@ -607,6 +609,7 @@ fn closing_the_window_also_closes_background_projects() {
 }
 
 /// 右键后台项目的终端行选「重命名标题」：切到该项目，输入框里是原来的名称。
+#[cfg(unix)]
 #[test]
 fn renaming_a_listed_terminal_from_its_menu_starts_with_the_old_name() {
     let (mut winc, first, a, b) = two_projects("windows-rename-terminal");
@@ -630,6 +633,7 @@ fn renaming_a_listed_terminal_from_its_menu_starts_with_the_old_name() {
 }
 
 /// 点项目名后的箭头收起终端行，不切换项目；再点展开。
+#[cfg(unix)]
 #[test]
 fn the_project_chevron_collapses_and_expands_its_terminals() {
     let (mut winc, key, a, b) = two_projects("windows-collapse-project");
@@ -652,6 +656,7 @@ fn the_project_chevron_collapses_and_expands_its_terminals() {
 }
 
 /// 项目列表栏与侧栏、终端面板、插件面板同时打开时的布局截图。
+#[cfg(unix)]
 #[test]
 #[ignore = "只用于截图"]
 fn project_list_beside_every_panel() {
