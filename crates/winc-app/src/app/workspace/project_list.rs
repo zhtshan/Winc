@@ -194,7 +194,7 @@ impl App {
     }
 
     /// 在项目列表中给本项目的终端 `id` 改名字。
-    fn rename_project_terminal(&mut self, id: u16) {
+    pub(crate) fn rename_project_terminal(&mut self, id: u16) {
         if self.activate_terminal_menu_target(id).is_none() {
             return;
         }
@@ -234,20 +234,33 @@ impl App {
         self.link.spin_due
     }
 
-    /// 在第 `at` 行弹出项目的菜单：`add` 为「+」的新建菜单，否则是「…」和右键的菜单。终端行
-    /// 没有菜单。
+    /// 在第 `at` 行弹出菜单：项目行 `add` 为「+」的新建菜单，否则是「…」和右键的菜单；终端行
+    /// 是右键的重命名菜单。
     pub(crate) fn open_project_row_menu(&mut self, at: usize, add: bool) {
-        let Some(ProjectRow::Project(folder)) = self.project_rows().nth(at) else {
-            return;
-        };
-        let folder = folder.to_path_buf();
         let row = winc_layout::project_row(self.layout.projects, at);
         let (plus, more) = winc_layout::project_buttons(row);
-        let (target, button) = match add {
-            true => (MenuTarget::ProjectAdd(folder), plus),
-            false => (MenuTarget::ProjectRow(folder), more),
+        let (target, button) = match self.project_rows().nth(at) {
+            Some(ProjectRow::Project(folder)) if add => {
+                (MenuTarget::ProjectAdd(folder.to_path_buf()), plus)
+            }
+            Some(ProjectRow::Project(folder)) => {
+                (MenuTarget::ProjectRow(folder.to_path_buf()), more)
+            }
+            Some(ProjectRow::Terminal(folder, t)) => {
+                (MenuTarget::ProjectTerminal(folder.to_path_buf(), t.id), row)
+            }
+            None => return,
         };
         self.open_context_menu(target, menu_below(button));
+    }
+
+    /// 给列表中项目 `folder` 的终端 `id` 改名字；不是当前项目时先切换过去。
+    pub(crate) fn rename_listed_terminal(&mut self, folder: PathBuf, id: u16) {
+        if self.is_current(&folder) {
+            self.rename_project_terminal(id);
+        } else if let Some(from) = self.link.key {
+            self.request_project(ProjectRequest::RenameTerminal(from, folder, id));
+        }
     }
 
     /// 「…」和右键菜单的各项。已经打开的项目不能再在新窗口中打开。

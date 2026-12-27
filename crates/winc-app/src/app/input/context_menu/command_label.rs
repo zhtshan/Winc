@@ -29,6 +29,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::ProjectMoveUp => t!("menu-project-move-up"),
         MenuCommand::ProjectMoveDown => t!("menu-project-move-down"),
         MenuCommand::ProjectRename => t!("menu-project-rename"),
+        MenuCommand::ProjectTerminalRename => t!("menu-project-terminal-rename"),
         MenuCommand::ProjectRemove => t!("menu-project-remove"),
         MenuCommand::PinRecent(true) => t!("menu-recent-pin"),
         MenuCommand::PinRecent(false) => t!("menu-recent-unpin"),

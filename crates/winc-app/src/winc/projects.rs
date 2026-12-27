@@ -20,6 +20,8 @@ pub enum ProjectRequest {
     Show(WindowKey, PathBuf),
     /// 显示项目并切到编号指定的终端；没有编号时新建一个。
     Terminal(WindowKey, PathBuf, Option<u16>),
+    /// 显示项目并给编号指定的终端改名字。
+    RenameTerminal(WindowKey, PathBuf, u16),
     /// 关闭项目中编号指定的终端。
     CloseTerminal(WindowKey, PathBuf, u16),
     /// 从列表中移除项目。
@@ -38,6 +40,9 @@ impl Winc {
                 self.show_project(self.shown_in(group)?, folder)
             }
             ProjectRequest::Terminal(from, folder, id) => self.project_terminal(from, folder, id),
+            ProjectRequest::RenameTerminal(from, folder, id) => {
+                self.rename_project_terminal(from, folder, id)
+            }
             ProjectRequest::CloseTerminal(from, folder, id) => {
                 self.close_project_terminal(from, folder, id)
             }
@@ -64,6 +69,22 @@ impl Winc {
             Some(_) => return request,
         };
         self.by_key(key)?.show_project_terminal(id);
+        request
+    }
+
+    /// 切到项目 `folder` 的终端 `id` 并给它改名字。
+    fn rename_project_terminal(
+        &mut self,
+        from: WindowKey,
+        folder: PathBuf,
+        id: u16,
+    ) -> Option<Request> {
+        let key = self.project_window(&folder)?;
+        let request = self.project_terminal(from, folder, Some(id));
+        // 没能切过去时不改名字：后台项目没有窗口，看不到输入框。
+        if self.slot(key).is_some_and(|slot| slot.shown) {
+            self.by_key(key)?.rename_project_terminal(id);
+        }
         request
     }
 

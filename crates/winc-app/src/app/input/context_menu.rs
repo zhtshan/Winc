@@ -217,6 +217,8 @@ pub enum MenuCommand {
     ProjectMoveDown,
     /// 重命名项目列表中的项目。
     ProjectRename,
+    /// 重命名项目列表中的终端。
+    ProjectTerminalRename,
     /// 从项目列表中移除。
     ProjectRemove,
     /// 置顶（`true`）或取消置顶右键点击的最近目录。

@@ -354,6 +354,9 @@ impl App {
                 self.terminal_enabled(),
             )],
             MenuTarget::ProjectRow(folder) => self.project_row_menu(folder),
+            MenuTarget::ProjectTerminal(..) => {
+                vec![MenuEntry::Item(MenuCommand::ProjectTerminalRename, true)]
+            }
             MenuTarget::Project => {
                 let root = self.session_path();
                 let current = root.and_then(|r| self.state.recent.iter().position(|p| p == r));

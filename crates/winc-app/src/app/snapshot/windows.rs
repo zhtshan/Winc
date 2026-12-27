@@ -606,6 +606,29 @@ fn closing_the_window_also_closes_background_projects() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
+/// 右键后台项目的终端行选「重命名标题」：切到该项目，输入框里是原来的名称。
+#[test]
+fn renaming_a_listed_terminal_from_its_menu_starts_with_the_old_name() {
+    let (mut winc, first, a, b) = two_projects("windows-rename-terminal");
+    super::terminal::show_terminal(winc.app(first), "");
+    winc.app(first).terminal.tabs[0].name = "构建".into();
+    click_project(&mut winc, first, 1);
+    let second = winc.keys()[1];
+
+    let app = winc.app(second);
+    app.open_project_row_menu(1, false);
+    app.run_menu_command(MenuCommand::ProjectTerminalRename);
+    winc.settle_for_test();
+
+    let app = winc.app(first);
+    assert!(app.frame.renderer.is_some());
+    assert!(app.terminal.rename_in_list);
+    assert_eq!(app.terminal.rename.as_ref().unwrap().1.text(), "构建");
+    shoot_if_asked(app, "project-list-terminal-rename");
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
 /// 点项目名后的箭头收起终端行，不切换项目；再点展开。
 #[test]
 fn the_project_chevron_collapses_and_expands_its_terminals() {

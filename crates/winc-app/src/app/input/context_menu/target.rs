@@ -65,6 +65,8 @@ pub enum MenuTarget {
     ProjectAdd(PathBuf),
     /// 项目列表中的一个项目（「…」和右键）。
     ProjectRow(PathBuf),
+    /// 项目列表中一个项目下的终端（右键），按项目和终端编号。
+    ProjectTerminal(PathBuf, u16),
     /// 最近目录或文件的一行。
     Recent(PathBuf, bool),
     /// 设置的格式化页中格式化工具（修复工具）一组下面的「添加语言…」。

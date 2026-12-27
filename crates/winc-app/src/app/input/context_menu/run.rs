@@ -89,6 +89,11 @@ impl App {
             MenuTarget::ProjectAdd(folder) | MenuTarget::ProjectRow(folder) => {
                 self.run_project_command(command, folder)
             }
+            MenuTarget::ProjectTerminal(folder, id) => {
+                if command == MenuCommand::ProjectTerminalRename {
+                    self.rename_listed_terminal(folder, id);
+                }
+            }
             MenuTarget::Tree(path) => self.run_tree_command(command, path),
             MenuTarget::Tab(id) => self.run_tab_command(command, id),
             MenuTarget::CommitFile(root, paths) => {
