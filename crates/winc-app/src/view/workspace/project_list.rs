@@ -91,7 +91,7 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
         match entry {
             ProjectRow::Project(folder) => {
                 let on = current == Some(folder);
-                draw_button(frame, p, row, card, hovered, on);
+                draw_button(frame, p, row, body, hovered, on);
                 let mut right = row.right() - 4.0;
                 if on || hovered {
                     let (plus, more) = winc_layout::project_buttons(row);
