@@ -799,6 +799,7 @@ fn the_project_picker_reorders_and_closes_without_forgetting() {
     // 行依次是分组标题、a、b：把 b 上移。
     let app = winc.app(second);
     app.open_project_picker();
+    app.overlays.picker.selected = 1;
     super::shoot_if_asked(app, "project-picker");
     // 选中项跟着项目走，回车不会打开换到原行号上的另一个项目。
     app.overlays.picker.selected = 2;

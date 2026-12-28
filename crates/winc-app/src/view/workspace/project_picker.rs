@@ -26,6 +26,8 @@ pub(in crate::view) fn draw_rows(
     let parents = recent_parents(&folders, |folder| app.recent_title(folder));
     let open = app.window_projects().count();
     let current = app.session_path();
+    let top = app.window_projects().next();
+    let bottom = app.window_projects().last();
     let mut hits = Vec::new();
     for i in parts.visible(scroll, items.len()) {
         let item = &items[i];
@@ -109,10 +111,22 @@ pub(in crate::view) fn draw_rows(
                     row.h - 4.0,
                 );
                 let part = PickerPart::Project(i, action);
-                let over = app.pointer.hover == Hover::PickerPart(part);
+                // 已在最前的项目不能上移、置顶，已在最后的不能下移：图标置灰。点击区域仍保留，
+                // 点它不会落到行上而切换项目。
+                let end = match action {
+                    ProjectAction::Up | ProjectAction::Top => top,
+                    ProjectAction::Down => bottom,
+                    _ => None,
+                };
+                let enabled = end != Some(folder.as_path());
+                let over = enabled && app.pointer.hover == Hover::PickerPart(part);
                 draw_button(frame, p, button, clip, over, false);
                 let at = center(button);
-                draw_action(frame, action, at, p.text_muted, clip);
+                let color = match enabled {
+                    true => p.text_muted,
+                    false => p.text_dim.alpha(p.text_dim.a * 0.45),
+                };
+                draw_action(frame, action, at, color, clip);
                 hits.push((button, part));
             }
         }
