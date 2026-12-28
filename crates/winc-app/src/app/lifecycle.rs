@@ -208,4 +208,6 @@ pub(crate) struct AppLink {
     pub(crate) spin_due: Option<std::time::Instant>,
     /// 上一帧项目列表中各展开、收起箭头的行号和位置。
     pub(crate) project_toggles: Vec<(usize, cpui_render::Rect)>,
+    /// 项目列表向上滚动的距离（逻辑像素），读取时经 `App::project_scroll` 限制上限。
+    pub(crate) project_scroll: f32,
 }

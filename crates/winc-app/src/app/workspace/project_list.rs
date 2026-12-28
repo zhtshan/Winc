@@ -136,7 +136,59 @@ impl App {
     /// 点 (`x`, `y`)（逻辑像素）处的行号。
     pub(crate) fn project_at(&self, x: f32, y: f32) -> Option<usize> {
         let list = self.layout.projects;
-        winc_layout::project_at(list, self.project_rows().count(), x, y)
+        let count = self.project_rows().count();
+        winc_layout::project_at(list, count, self.project_scroll(), x, y)
+    }
+
+    /// 项目列表向上滚动的距离（逻辑像素）。行数减少或窗口变高后按新的上限收回。
+    pub(crate) fn project_scroll(&self) -> f32 {
+        let max =
+            winc_layout::project_max_scroll(self.layout.projects, self.project_rows().count());
+        self.link.project_scroll.min(max)
+    }
+
+    /// 第 `at` 行滚动后的位置。
+    pub(crate) fn project_row_rect(&self, at: usize) -> cpui_render::Rect {
+        winc_layout::project_row(self.layout.projects, at, self.project_scroll())
+    }
+
+    /// 把项目列表向下滚动 `dy`（逻辑像素），负值向上。
+    pub(in crate::app) fn scroll_project_list(&mut self, dy: f32) {
+        let max =
+            winc_layout::project_max_scroll(self.layout.projects, self.project_rows().count());
+        let scroll = (self.project_scroll() + dy).clamp(0.0, max);
+        if scroll != self.link.project_scroll {
+            self.link.project_scroll = scroll;
+            self.refresh_pointer_hover();
+            self.request_redraw();
+        }
+    }
+
+    /// 第 `at` 行为项目行时，返回该行和项目的完整路径，用于悬停提示。
+    pub(crate) fn project_path_tip(&self, at: usize) -> Option<(cpui_render::Rect, String)> {
+        let Some(ProjectRow::Project(folder)) = self.project_rows().nth(at) else {
+            return None;
+        };
+        let path = winc_editor::display_path(folder, None);
+        Some((self.project_row_rect(at), path))
+    }
+
+    /// 滚动项目列表，使当前项目的行可见：切换项目后列表按打开时间重排。
+    pub(in crate::app) fn reveal_current_project(&mut self) {
+        let current = self.session_path();
+        let at = self
+            .project_rows()
+            .position(|row| matches!(row, ProjectRow::Project(folder) if Some(folder) == current));
+        let Some(at) = at else {
+            return;
+        };
+        let body = winc_layout::project_body(self.layout.projects);
+        let row = self.project_row_rect(at);
+        if row.y < body.y {
+            self.scroll_project_list(row.y - body.y);
+        } else if row.bottom() > body.bottom() {
+            self.scroll_project_list(row.bottom() - body.bottom());
+        }
     }
 
     /// 项目列表栏中点 (`x`, `y`) 处的部件。
@@ -147,7 +199,7 @@ impl App {
         let Some(at) = self.project_at(x, y) else {
             return Target::ProjectList;
         };
-        let row = winc_layout::project_row(self.layout.projects, at);
+        let row = self.project_row_rect(at);
         let (plus, more) = winc_layout::project_buttons(row);
         let toggle =
             (self.link.project_toggles.iter()).any(|&(row, rect)| row == at && rect.contains(x, y));
@@ -249,7 +301,7 @@ impl App {
     /// 在第 `at` 行弹出菜单：项目行 `add` 为「+」的新建菜单，否则是「…」和右键的菜单；终端行
     /// 是右键的重命名菜单。
     pub(crate) fn open_project_row_menu(&mut self, at: usize, add: bool) {
-        let row = winc_layout::project_row(self.layout.projects, at);
+        let row = self.project_row_rect(at);
         let (plus, more) = winc_layout::project_buttons(row);
         let (target, button) = match self.project_rows().nth(at) {
             Some(ProjectRow::Project(folder)) if add => {

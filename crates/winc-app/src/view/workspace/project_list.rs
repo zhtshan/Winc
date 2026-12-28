@@ -1,16 +1,32 @@
 //! 项目列表栏的绘制。
 
 use super::*;
-use crate::app::Focus;
 use crate::app::workspace::project_list::ProjectRow;
+use crate::app::{Focus, Parent, recent_parents};
+use std::path::PathBuf;
 
 /// 项目名后运行状态图标占的宽度（逻辑像素）。
 const SPINNER: f32 = 14.0;
 
+/// 返回各项目行名称后要显示的上级目录，顺序与项目行相同；名称不重复的本机项目为 `None`。
+fn duplicate_parents(app: &App) -> Vec<Option<Parent>> {
+    let folders: Vec<PathBuf> = app
+        .project_rows()
+        .filter_map(|row| match row {
+            ProjectRow::Project(folder) => Some(folder.to_path_buf()),
+            ProjectRow::Terminal(..) => None,
+        })
+        .collect();
+    recent_parents(&folders, |folder| app.recent_title(folder))
+        .into_iter()
+        .map(|parent| parent.keep.is_some().then_some(parent))
+        .collect()
+}
+
 /// 绘制项目列表栏：卡片里每个项目一行，其下是它的终端；当前项目高亮。指针所在的项目行和
 /// 标题行右端是「添加项目」按钮。当前项目行右端显示「+」「…」两个按钮，项目名后显示展开、收起箭头；已收起的项目一直显示
 /// 箭头，其中有程序运行时箭头前另有转动的圆弧。终端行有程序运行时图标换成转动的圆弧，悬停时右端
-/// 显示「×」。
+/// 显示「×」。同名的项目在名称后淡色显示区分它们的上级目录，放不下的文字截短。
 pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
     let l = &app.layout;
     let card = l.projects;
@@ -44,10 +60,24 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
     let mut toggles = std::mem::take(&mut app.link.project_toggles);
     toggles.clear();
     let current = app.session_path();
+    let body = winc_layout::project_body(card);
+    let scroll = app.project_scroll();
+    let parents = duplicate_parents(app);
+    let mut projects = 0;
     for (at, entry) in app.project_rows().enumerate() {
-        let row = winc_layout::project_row(card, at);
-        if row.bottom() > card.bottom() {
+        let row = winc_layout::project_row(card, at, scroll);
+        let parent = match entry {
+            ProjectRow::Project(_) => {
+                projects += 1;
+                parents.get(projects - 1)
+            }
+            ProjectRow::Terminal(..) => None,
+        };
+        if row.y >= body.bottom() {
             break;
+        }
+        if row.bottom() <= body.y {
+            continue;
         }
         let hovered = matches!(
             app.pointer.hover,
@@ -69,11 +99,11 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                         (plus, app.pointer.hover == Hover::ProjectAdd(at)),
                         (more, app.pointer.hover == Hover::ProjectMore(at)),
                     ] {
-                        draw_button(frame, p, button, card, over, false);
+                        draw_button(frame, p, button, body, over, false);
                     }
                     let center = |r: Rect| (r.x + r.w / 2.0, r.y + r.h / 2.0);
-                    crate::icons::plus(frame, center(plus), 9.0, p.text_muted, card);
-                    crate::icons::more(frame, center(more), p.text_muted, card);
+                    crate::icons::plus(frame, center(plus), 9.0, p.text_muted, body);
+                    crate::icons::more(frame, center(more), p.text_muted, body);
                     right = plus.x;
                 }
                 let name = app.recent_title(folder);
@@ -88,12 +118,25 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                     right -= SPINNER;
                 }
                 let text = Rect::new(row.x, row.y, right - row.x, row.h);
-                let clip = text.intersect(card);
-                let mut x = ui_text(frame, app, row.x + 8.0, row, &name, color, clip).min(right);
+                let clip = text.intersect(body);
+                let size = app.fonts.ui;
+                let start = row.x + 8.0;
+                let parent = parent.and_then(Option::as_ref);
+                // 名称和上级目录可用的宽度，末尾留出与按钮的间隔。
+                let room = (right - start - 4.0).max(0.0);
+                let reserved = parent.map_or(0.0, |d| recent_parent_space(frame, d, size, room));
+                let name = truncate_end(frame, &name, size, room - reserved);
+                let mut x = ui_text(frame, app, start, row, &name, color, clip);
+                if let Some(parent) = parent {
+                    let left = (start + room - x - 6.0).max(0.0);
+                    let text = fit_parent(frame, parent, size, left);
+                    x = ui_text(frame, app, x + 6.0, row, &text, p.text_dim, clip);
+                }
+                x = x.min(right);
                 if spins {
                     let center = (x + SPINNER / 2.0 + 2.0, row.y + row.h / 2.0);
                     let turn = crate::icons::spin_turn();
-                    crate::icons::spinner(frame, center, 5.0, turn, p.accent, card);
+                    crate::icons::spinner(frame, center, 5.0, turn, p.accent, body);
                     x += SPINNER;
                 }
                 if toggled {
@@ -105,14 +148,14 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                     let over = app.pointer.hover == Hover::ProjectToggle(at);
                     let color = if over { p.text } else { p.text_muted };
                     let center = (toggle.x + toggle.w / 2.0, toggle.y + toggle.h / 2.0);
-                    crate::icons::chevron(frame, center, 6.5, direction, color, card);
+                    crate::icons::chevron(frame, center, 6.5, direction, color, body);
                     toggles.push((at, toggle));
                 }
             }
             ProjectRow::Terminal(folder, terminal) => {
-                draw_button(frame, p, row, card, hovered, false);
+                draw_button(frame, p, row, body, hovered, false);
                 let icon = (row.x + 20.0, row.y + row.h / 2.0);
-                let clip = row.inset(4.0, 0.0).intersect(card);
+                let clip = row.inset(4.0, 0.0).intersect(body);
                 if terminal.busy {
                     crate::icons::spinner(
                         frame,
@@ -131,7 +174,7 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                 if let Some((_, field)) = editing {
                     let area = Rect::new(row.x + 28.0, row.y, row.w - 28.0, row.h).inset(0.0, 2.0);
                     let focused = app.focus == Focus::TerminalRename;
-                    caret = frame.within(card, |frame| {
+                    caret = frame.within(body, |frame| {
                         field_box(app, frame, area, p.editor_bg, focused, false);
                         draw_bar_field(app, frame, area.inset(4.0, 0.0), field, "", focused)
                     });
@@ -141,10 +184,10 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                 if hovered {
                     let (_, close) = winc_layout::project_buttons(row);
                     let over = app.pointer.hover == Hover::ProjectClose(at);
-                    super::top_bar::draw_tab_close(frame, p, close, over, card);
+                    super::top_bar::draw_tab_close(frame, p, close, over, body);
                     right = close.x;
                 }
-                let text = Rect::new(row.x, row.y, right - row.x, row.h).intersect(card);
+                let text = Rect::new(row.x, row.y, right - row.x, row.h).intersect(body);
                 ui_text(
                     frame,
                     app,

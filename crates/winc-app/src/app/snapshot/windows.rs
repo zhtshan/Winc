@@ -480,7 +480,7 @@ fn two_projects(name: &str) -> (Winc, crate::winc::WindowKey, PathBuf, PathBuf) 
 /// 点击项目列表中第 `at` 行，返回随后显示的项目。
 fn click_project(winc: &mut Winc, from: crate::winc::WindowKey, at: usize) {
     let app = winc.app(from);
-    let row = winc_layout::project_row(app.layout.projects, at);
+    let row = winc_layout::project_row(app.layout.projects, at, 0.0);
     // 与上一次点击分开，不算连击。
     app.pointer.last_click = None;
     click(app, (row.x + row.w / 2.0, row.y + row.h / 2.0));
@@ -527,7 +527,7 @@ fn the_second_click_after_switching_does_not_switch_back() {
     let second = winc.keys()[1];
     let app = winc.app(second);
     // 列表依次是 b、a：点第二行切到 a，a 随即排到第一行，原位置换成 b。
-    let row = winc_layout::project_row(app.layout.projects, 1);
+    let row = winc_layout::project_row(app.layout.projects, 1, 0.0);
     app.pointer.last_click = None;
     click(app, (row.x + row.w / 2.0, row.y + row.h / 2.0));
     winc.settle_for_test();
@@ -553,7 +553,7 @@ fn removing_a_background_project_keeps_the_current_one_and_the_files() {
     click_project(&mut winc, second, 1);
 
     let app = winc.app(first);
-    let row = winc_layout::project_row(app.layout.projects, 1);
+    let row = winc_layout::project_row(app.layout.projects, 1, 0.0);
     let (_, more) = winc_layout::project_buttons(row);
     click(app, (more.x + more.w / 2.0, more.y + more.h / 2.0));
     app.run_menu_command(MenuCommand::ProjectRemove);
@@ -603,7 +603,7 @@ fn closing_a_busy_background_terminal_brings_its_project_to_the_front() {
 
     let app = winc.app(second);
     // 第一行是刚切到的项目，其后是另一个项目和它的终端。
-    let row = winc_layout::project_row(app.layout.projects, 2);
+    let row = winc_layout::project_row(app.layout.projects, 2, 0.0);
     let (_, close) = winc_layout::project_buttons(row);
     click(app, (close.x + close.w / 2.0, close.y + close.h / 2.0));
     winc.settle_for_test();
@@ -715,7 +715,7 @@ fn project_list_beside_every_panel() {
     app.toggle_sidebar();
     app.relayout();
     shoot(app, "project-list-sidebar-closed");
-    let row = winc_layout::project_row(app.layout.projects, 0);
+    let row = winc_layout::project_row(app.layout.projects, 0, 0.0);
     let (_, more) = winc_layout::project_buttons(row);
     click(app, (more.x + more.w / 2.0, more.y + more.h / 2.0));
     shoot(app, "project-list-menu");
@@ -752,4 +752,25 @@ fn project_list_can_be_toggled_and_extended() {
     for dir in [a, b, added, late] {
         let _ = std::fs::remove_dir_all(dir);
     }
+}
+
+/// 列表放不下时可以滚动：滚到底后点击命中的是画在该处的那一行。
+#[test]
+fn a_scrolled_project_list_hits_the_row_under_the_pointer() {
+    let (mut winc, first, a, b) = two_projects("windows-scroll-projects");
+    let app = winc.app(first);
+    app.update_state(|state| {
+        for i in 0..100 {
+            state.remember(Path::new(&format!("/projects/{i}")));
+        }
+    });
+    app.relayout();
+    let count = app.project_rows().count();
+    app.scroll_project_list(f32::MAX);
+
+    let body = winc_layout::project_body(app.layout.projects);
+    let last = app.project_at(body.x + body.w / 2.0, body.bottom() - 1.0);
+    assert_eq!(last, Some(count - 1));
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
 }

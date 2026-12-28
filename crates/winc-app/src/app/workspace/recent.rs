@@ -46,7 +46,7 @@ pub(crate) fn parents(folders: &[PathBuf]) -> Vec<Parent> {
 }
 
 /// 返回最近列表中各行的副标题，区分显示名称相同的条目。
-fn recent_parents(folders: &[PathBuf], title: impl Fn(&Path) -> String) -> Vec<Parent> {
+pub(crate) fn recent_parents(folders: &[PathBuf], title: impl Fn(&Path) -> String) -> Vec<Parent> {
     let names: Vec<_> = folders.iter().map(|path| title(path)).collect();
     let mut texts: Vec<_> = folders.iter().map(|path| folder_label(path).1).collect();
     for i in 0..folders.len() {

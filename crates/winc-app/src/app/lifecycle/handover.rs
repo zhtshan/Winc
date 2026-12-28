@@ -15,6 +15,7 @@ impl App {
         to.pointer.cursor_inside = self.pointer.cursor_inside;
         to.pointer.last_click = self.pointer.last_click;
         to.pointer.project_switched = self.pointer.project_switched;
+        to.link.project_scroll = self.link.project_scroll;
         self.cursor_left();
         // 按失去焦点处理：自动保存、收起弹出层、结束拖动、取消组字。
         self.focus_changed(false);
@@ -84,6 +85,7 @@ impl App {
         }
         self.relayout();
         self.clamp_scroll();
+        self.reveal_current_project();
         let focused = self.window.handle.as_ref().is_none_or(|w| w.has_focus());
         self.focus_changed(focused);
         self.redraw();

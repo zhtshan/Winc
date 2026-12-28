@@ -236,6 +236,8 @@ impl Hover {
                 | Hover::Commit(CommitTarget::Generate)
                 | Hover::SidebarButton
                 | Hover::ProjectNew
+                // 项目行：完整路径。
+                | Hover::Project(_)
                 | Hover::ProjectsToggle
                 | Hover::TabNav(_)
                 | Hover::Tab(..)

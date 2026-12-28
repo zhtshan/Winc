@@ -112,7 +112,7 @@ pub use workspace::picker::{
     PICKER_ICON_X, PICKER_MAX_ROWS, PICKER_PAD, PICKER_ROW, PICKER_TEXT_X, PlacesGhost,
 };
 pub use workspace::recent::RecentChange;
-pub(crate) use workspace::recent::{Parent, Recent, parents, recent_host};
+pub(crate) use workspace::recent::{Parent, Recent, parents, recent_host, recent_parents};
 pub use workspace::session::StartAction;
 pub use workspace::tab_drag::{TabDrag, TabSlide};
 pub use workspace::tool_fold::ToolFold;

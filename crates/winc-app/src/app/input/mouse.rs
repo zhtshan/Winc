@@ -239,8 +239,17 @@ impl App {
             return;
         }
         self.dismiss_hover_card();
-        // 项目列表栏不滚动，滚轮也不传给它下面的部件。
+        // 滚轮在项目列表栏上只滚动列表，不传给它下面的部件。
         if !covered && self.layout.projects.contains(x, y) {
+            let dy = match delta {
+                MouseScrollDelta::LineDelta(_, lines) => lines * 3.0 * winc_theme::TREE_ROW,
+                MouseScrollDelta::PixelDelta(p) => {
+                    let scale =
+                        (self.frame.renderer.as_ref()).map_or(1.0, |renderer| renderer.scale());
+                    p.y as f32 / scale
+                }
+            };
+            self.scroll_project_list(-dy);
             return;
         }
         if self.git.log.refs_popover.is_some() && !covered {

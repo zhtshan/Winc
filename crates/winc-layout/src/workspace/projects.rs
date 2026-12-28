@@ -42,10 +42,21 @@ pub fn project_new_button(list: Rect) -> Rect {
     )
 }
 
-/// 返回列表卡片 `list` 中第 `at` 个项目的行。行从标题行之下开始，顶栏一行留给红绿灯和窗口拖动。
-pub fn project_row(list: Rect, at: usize) -> Rect {
-    let y = project_header(list).bottom() + at as f32 * TREE_ROW;
+/// 返回列表卡片 `list` 中各行的可见区域。行从标题行之下开始，顶栏一行留给红绿灯和窗口拖动。
+pub fn project_body(list: Rect) -> Rect {
+    let y = project_header(list).bottom();
+    Rect::new(list.x, y, list.w, (list.bottom() - y).max(0.0))
+}
+
+/// 返回列表卡片 `list` 中第 `at` 行向上滚动 `scroll`（逻辑像素）后的位置，可能超出可见区域。
+pub fn project_row(list: Rect, at: usize, scroll: f32) -> Rect {
+    let y = project_body(list).y + at as f32 * TREE_ROW - scroll;
     Rect::new(list.x + INSET, y, (list.w - 2.0 * INSET).max(0.0), TREE_ROW)
+}
+
+/// 返回共 `count` 行时最多能向上滚动的距离（逻辑像素）。
+pub fn project_max_scroll(list: Rect, count: usize) -> f32 {
+    (count as f32 * TREE_ROW - project_body(list).h).max(0.0)
 }
 
 /// 返回项目行 `row` 右端的「+」和「…」两个按钮。
@@ -55,11 +66,10 @@ pub fn project_buttons(row: Rect) -> (Rect, Rect) {
     (Rect::new(more.x - size, row.y, size, size), more)
 }
 
-/// 返回点 (`x`, `y`) 处的行号。共有 `count` 行（项目和其下的终端）；超出卡片下沿的行不显示，也不能点击。
-pub fn project_at(list: Rect, count: usize, x: f32, y: f32) -> Option<usize> {
-    (0..count)
-        .map(|at| (at, project_row(list, at)))
-        .take_while(|(_, row)| row.bottom() <= list.bottom())
-        .find(|(_, row)| row.contains(x, y))
-        .map(|(at, _)| at)
+/// 返回点 (`x`, `y`) 处的行号。共有 `count` 行（项目和其下的终端），只有可见区域内的部分能点击。
+pub fn project_at(list: Rect, count: usize, scroll: f32, x: f32, y: f32) -> Option<usize> {
+    if !project_body(list).contains(x, y) {
+        return None;
+    }
+    (0..count).find(|&at| project_row(list, at, scroll).contains(x, y))
 }
