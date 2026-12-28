@@ -135,6 +135,7 @@ impl App {
         }
         // 依附于触发位置的浮层在终端、窗格都排好以后再放。
         self.place_places();
+        self.place_project_picker((w, h));
         self.place_git_picker();
         self.animate_picker((w, h));
         if let Some(bottom) = self.overlays.picker.places_bottom {

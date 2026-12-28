@@ -16,6 +16,8 @@ pub(crate) struct ProjectView {
     pub folder: PathBuf,
     /// 各终端。
     pub terminals: Vec<ProjectTerminal>,
+    /// 是否在本系统窗口中。
+    pub(crate) here: bool,
 }
 
 /// 项目列表中列出的一个终端。编号只在所属项目内唯一。
@@ -51,6 +53,11 @@ impl App {
 
     fn offers_project_list(&self) -> bool {
         self.link.lists_projects && !self.is_settings_window()
+    }
+
+    /// 本窗口是否管理项目列表。
+    pub(in crate::app) fn project_list_offered(&self) -> bool {
+        self.offers_project_list()
     }
 
     /// 顶栏中列表栏的显示、隐藏按钮；不提供列表栏时为空矩形。
@@ -91,16 +98,16 @@ impl App {
         views.into_iter().flatten().map(|v| v.folder.as_path())
     }
 
-    /// 项目列表从上到下的各行：每个项目一行，其下是它的终端；收起的项目不列出终端。
+    /// 项目列表从上到下的各行：本窗口中打开的项目各占一行，其下是它的终端；收起的项目不列出
+    /// 终端。
+    ///
+    /// 顺序由用户调整，切换项目时不重排。最近打开的其他项目在项目面板中列出。
     pub(crate) fn project_rows(&self) -> impl Iterator<Item = ProjectRow<'_>> {
-        // 正在打开但不在最近列表中的项目（停用了记录最近打开的目录）排在末尾，否则切走后
-        // 无法切回。
-        let unlisted = (self.link.projects.iter().map(|v| &v.folder))
-            .filter(|folder| !self.state.recent.contains(folder));
-        self.state.recent.iter().chain(unlisted).flat_map(|folder| {
+        let views = self.link.projects.iter().filter(|view| view.here);
+        views.flat_map(|view| {
+            let folder = view.folder.as_path();
             let shown = !self.project_collapsed(folder);
-            let view = (self.link.projects.iter()).find(|v| shown && v.folder == *folder);
-            let terminals = view.into_iter().flat_map(|v| &v.terminals);
+            let terminals = view.terminals.iter().filter(move |_| shown);
             let terminals = terminals.map(move |t| ProjectRow::Terminal(folder, t));
             std::iter::once(ProjectRow::Project(folder)).chain(terminals)
         })

@@ -79,6 +79,8 @@ pub enum PickerPart {
     ForgetFolder(usize),
     /// 连接远端主机的面板中第几行行尾的「✕」：从最近的记录中移除这个目录或主机。
     ForgetRemote(usize),
+    /// 项目面板第几行行尾的按钮。
+    Project(usize, crate::app::workspace::project_picker::ProjectAction),
     /// 命令面板某一行右侧的配置快捷键按钮（`hits` 中的下标）。
     ConfigureShortcut(usize),
 }
@@ -587,6 +589,7 @@ impl App {
             }
             PickerPart::ForgetFolder(row) => self.forget_picker_folder(row),
             PickerPart::ForgetRemote(row) => self.forget_remote_row(row),
+            PickerPart::Project(row, action) => self.press_project_action(row, action),
             PickerPart::ConfigureShortcut(hit) => self.open_palette_shortcut(hit),
         }
         self.request_redraw();
@@ -625,6 +628,7 @@ impl App {
     /// 选择面板的第 `row` 行能否选中：列出分支时每一行都能选，只要这一行存在。
     pub(in crate::app) fn picker_row_selectable(&self, row: usize) -> bool {
         (self.overlays.picker.branch_rows()).is_none_or(|rows| row < rows.len())
+            && self.project_row_selectable(row)
     }
 
     /// 面板是否正在列出分支。

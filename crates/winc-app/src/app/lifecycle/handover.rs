@@ -58,6 +58,24 @@ impl App {
         to.adopt_window(first);
     }
 
+    /// 为后台项目建系统窗口失败时撤销失败留下的状态，返回是否失败。
+    pub(crate) fn abandon_moved_window(&mut self) -> bool {
+        if self.window.handle.is_some() {
+            return false;
+        }
+        self.window.hidden = false;
+        self.opening.moved = false;
+        true
+    }
+
+    /// 为后台项目另建系统窗口之后：恢复绘制并按新窗口重新布局。
+    pub(crate) fn show_moved_window(&mut self) {
+        self.set_occluded(false);
+        self.relayout();
+        self.clamp_scroll();
+        self.request_redraw();
+    }
+
     /// 接收移交来的窗口：按本项目的状态更新外观和布局，并画出一帧。
     fn adopt_window(&mut self, first: bool) {
         let theme = forced_theme(&self.appearance.theme_choice)

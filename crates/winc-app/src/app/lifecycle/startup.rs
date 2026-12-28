@@ -300,6 +300,7 @@ impl App {
                 project_scroll: 0.0,
             },
             opening: crate::app::lifecycle::Opening {
+                moved: false,
                 cascade: None,
                 parent_bounds: None,
                 fullscreen: false,

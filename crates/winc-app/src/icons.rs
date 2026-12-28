@@ -199,6 +199,12 @@ pub fn error(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect
     draw(frame, icon, center, extent, GLYPH_STROKE, color, clip);
 }
 
+/// 绘制编辑图标（铅笔），11×11。
+pub fn edit(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
+    let extent = fit(9.0, 12.0);
+    draw(frame, Icon::Edit, center, extent, STROKE, color, clip);
+}
+
 /// 绘制关闭图标（×），`size` 是叉的边长。
 pub fn close(frame: &mut Frame<'_>, center: (f32, f32), size: f32, color: Color, clip: Rect) {
     let (icon, extent) = (Icon::Close, fit(size, 12.0));

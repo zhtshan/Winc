@@ -1431,6 +1431,10 @@ pub struct Closing {
     pub(crate) continuation: Option<SavePrompt>,
     /// 正在从项目列表移除的项目：本项目的目录关闭后由应用层从列表中去掉。
     pub(crate) removing: Option<PathBuf>,
+    /// `removing` 的项目只关闭，仍留在最近列表中。
+    pub(crate) keep_recent: bool,
+    /// 移除结束后切回的项目。
+    pub(crate) return_to: Option<crate::winc::WindowKey>,
     /// 正在连同后台项目关闭系统窗口。
     pub(crate) close_group: bool,
     /// 正在确认关闭（关闭前确认，或结束终端中运行的程序）时，确认后要执行的关闭（退出或

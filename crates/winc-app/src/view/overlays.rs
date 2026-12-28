@@ -162,7 +162,9 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         let cy = bar.y + bar.h / 2.0;
         icons::magnifier(frame, (x, cy), p.text_dim, bar);
 
-        let total = if app_mut.overlays.picker.folders() {
+        let total = if app_mut.overlays.picker.project_items().is_some() {
+            String::new()
+        } else if app_mut.overlays.picker.folders() {
             t!("workspace-picker-folders-new-window").to_owned()
         } else if app_mut.overlays.picker.recent_files() {
             t!(
@@ -250,7 +252,7 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         text.as_str()
     } else if app.overlays.picker.source.is_some() {
         t!("plugin-pick-placeholder")
-    } else if app.overlays.picker.folders() {
+    } else if app.overlays.picker.folders() || app.overlays.picker.project_items().is_some() {
         t!("workspace-picker-folders-placeholder")
     } else if app.overlays.picker.recent_files() {
         t!("workspace-picker-recent-files-placeholder")
@@ -310,6 +312,10 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         rect,
     );
 
+    if app.overlays.picker.project_items().is_some() {
+        app.hits.picker_parts = super::workspace::project_picker::draw_rows(app, frame, &parts);
+        return;
+    }
     if app.overlays.picker.folders() {
         app.hits.picker_parts = draw_folder_rows(app, frame, &parts);
         return;

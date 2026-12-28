@@ -172,6 +172,8 @@ pub(crate) struct Opening {
     pub(crate) parent_bounds: Option<WindowBounds>,
     /// 窗口创建并显示后是否进入全屏（来源窗口处于全屏时），使用一次。
     pub(crate) fullscreen: bool,
+    /// 为已经初始化过的项目另建窗口，使用一次：不再恢复目录监视、终端和面板。
+    pub(crate) moved: bool,
     /// 窗口创建后首次空闲时是否打开启动终端，使用一次，见 `App::show_startup_view`。
     pub(crate) terminal: bool,
     /// 待使用的激活令牌（见 [`App::set_activation`]）。

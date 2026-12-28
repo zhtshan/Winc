@@ -236,6 +236,10 @@ fn button_tip(app: &App) -> Option<(Rect, String)> {
             }
             None => return None,
         },
+        Hover::PickerPart(part @ crate::app::PickerPart::Project(_, action)) => {
+            let rect = app.hits.picker_parts.iter().find(|(_, p)| *p == part)?.0;
+            (rect, action.label().to_owned())
+        }
         Hover::TreeMore => (
             app.hits.tree_more?,
             t!("workspace-tip-more-actions").to_owned(),

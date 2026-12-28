@@ -10,7 +10,7 @@ mod plugin_messages;
 mod plugin_runs;
 mod plugin_watch;
 mod projects;
-pub use projects::ProjectRequest;
+pub use projects::{ProjectRequest, ProjectShift};
 mod quit;
 mod settings;
 mod shared;
@@ -123,6 +123,8 @@ pub enum SettingsTarget {
 pub enum Request {
     /// 新建一个窗口；带目录时在里面打开它，目录已经开在某个窗口里时切到那个窗口。
     NewWindow(Option<PathBuf>),
+    /// 把项目移到新的系统窗口。
+    Detach(WindowKey),
     /// 新建一个窗口并在其中打开指定文件。
     NewWindowFile(PathBuf),
     /// 打开或聚焦全局单例的独立「设置」窗口。
@@ -291,6 +293,8 @@ pub struct Winc {
     activations: u64,
     /// 下一个窗口的编号（[`WindowKey`] 的序号，从 0 起递增）。
     next_key: u32,
+    /// 为移出的项目另建系统窗口时用的组号，和对应的项目（见 `projects`）。
+    window_aliases: Vec<(WindowKey, WindowKey)>,
     /// 各窗口共用的状态，每个 [`App`] 都持有同一个副本的引用。
     shared: Rc<Shared>,
     /// 新建窗口用的配置和文件位置；不能新建窗口时为 `None`。
@@ -329,6 +333,7 @@ impl Winc {
             active: None,
             activations: 0,
             next_key: 0,
+            window_aliases: Vec::new(),
             shared: Rc::default(),
             template,
             theme_watcher: None,
@@ -818,6 +823,7 @@ impl Winc {
                     Request::NewWindow(folder) => {
                         self.new_window(event_loop, folder, None, true);
                     }
+                    Request::Detach(key) => self.detach_project(event_loop, key),
                     Request::NewWindowFile(file) => {
                         if let Some(key) = self.new_window_for_content(event_loop, None, None, true)
                             && let Some(app) = self.by_key(key)

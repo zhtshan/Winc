@@ -8,6 +8,7 @@ pub(super) mod open_editors;
 pub(super) mod outline;
 pub(super) mod panel;
 pub(super) mod project_list;
+pub(super) mod project_picker;
 pub(super) mod search_dialog;
 pub(super) mod sidebar;
 pub(super) mod start;

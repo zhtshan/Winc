@@ -542,7 +542,7 @@ impl App {
             return true;
         }
         if self.hits.project.contains(x, y) {
-            self.open_project_menu();
+            self.open_project_picker();
             return true;
         }
 

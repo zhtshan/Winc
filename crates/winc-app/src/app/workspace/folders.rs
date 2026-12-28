@@ -174,13 +174,22 @@ impl App {
     /// 打开指定目录的重命名对话框。
     pub(in crate::app) fn ask_rename_recent(&mut self, folder: PathBuf) {
         let mut name = crate::app::TextField::default();
-        name.set_text(self.state.recent_alias(&folder).unwrap_or_default());
+        let current = match self.state.recent_alias(&folder) {
+            Some(alias) => alias.to_owned(),
+            None => default_name(&folder),
+        };
+        name.set_text(&current);
+        name.select_all();
         let kind = crate::app::git::form::FormKind::RenameGroup(folder);
         self.show_form_dialog(kind, name, winc_layout::DialogPart::Branch);
     }
 
     /// 更新指定目录的显示名称。
-    pub(in crate::app) fn rename_recent(&mut self, folder: PathBuf, name: String) {
+    pub(in crate::app) fn rename_recent(&mut self, folder: PathBuf, mut name: String) {
+        // 保留默认名称时不记别名，目录改名后显示名随之更新。
+        if name.trim() == default_name(&folder) {
+            name.clear();
+        }
         self.change_recent(super::recent::RecentChange::Alias(folder, name));
     }
 
@@ -215,15 +224,12 @@ impl App {
         if let Some(alias) = self.state.recent_alias(folder) {
             return alias.to_owned();
         }
-        if super::project::is_project(folder)
-            && let Some(stem) = folder.file_stem()
-        {
-            return stem.to_string_lossy().into_owned();
-        }
-        let name = winc_editor::display_name(folder);
+        let name = default_name(folder);
         match self.recent_group(folder) {
-            Some(count) => t!("workspace-group-count", name = name, count = count),
-            None => name.into_owned(),
+            Some(count) if !super::project::is_project(folder) => {
+                t!("workspace-group-count", name = name, count = count)
+            }
+            _ => name,
         }
     }
 
@@ -667,4 +673,12 @@ fn remote_parent(path: &Path) -> Option<(winc_backend::Target, String)> {
     let parent = full.rsplit_once('/').map_or("/", |(up, _)| up);
     let dir = if parent.is_empty() { "/" } else { parent };
     Some((at.target, dir.to_owned()))
+}
+
+/// 项目未命名时的名称：项目文件取文件名（不含扩展名），目录取目录名。
+fn default_name(folder: &Path) -> String {
+    match folder.file_stem() {
+        Some(stem) if super::project::is_project(folder) => stem.to_string_lossy().into_owned(),
+        _ => winc_editor::display_name(folder).into_owned(),
+    }
 }

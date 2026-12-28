@@ -602,6 +602,7 @@ impl App {
             PickerMode::Branches(_) => return self.branch_picker_refresh(),
             PickerMode::Locations(_) => return self.location_picker_refresh(),
             PickerMode::Folders => return self.folder_picker_refresh(),
+            PickerMode::Projects(_) => return self.project_picker_refresh(),
             PickerMode::Snippets => return self.snippet_picker_refresh(),
             PickerMode::Languages => return self.language_picker_refresh(),
             PickerMode::WslDistros => {
@@ -878,6 +879,8 @@ impl App {
         self.overlays.picker.default = None;
         self.overlays.picker.selected = if self.picker_lists_branches() {
             self.branch_picker_step(down)
+        } else if self.overlays.picker.project_items().is_some() {
+            self.project_picker_step(down)
         } else if down {
             (self.overlays.picker.selected + 1).min(last)
         } else {
@@ -936,6 +939,7 @@ impl App {
             PickerMode::Branches(_) => return self.branch_picker_accept(),
             PickerMode::Locations(_) => return self.location_picker_accept(),
             PickerMode::Folders => return self.folder_picker_accept(),
+            PickerMode::Projects(_) => return self.project_picker_accept(),
             PickerMode::Snippets => return self.snippet_picker_accept(),
             PickerMode::Languages => return self.language_picker_accept(),
             PickerMode::WslDistros => return self.wsl_picker_accept(),
@@ -1093,6 +1097,8 @@ pub(in crate::app) enum PickerMode {
     Folders,
     /// 最近的文件。
     RecentFiles,
+    /// 当前窗口和最近的项目。
+    Projects(Vec<super::project_picker::ProjectItem>),
     /// 语言。
     Languages,
     /// WSL 发行版。
@@ -1164,6 +1170,14 @@ impl Picker {
     /// 是否列出最近的目录。
     pub(crate) fn folders(&self) -> bool {
         matches!(self.mode, PickerMode::Folders)
+    }
+    /// 项目面板的各行。
+    pub(crate) fn project_items(&self) -> Option<&Vec<super::project_picker::ProjectItem>> {
+        if let PickerMode::Projects(items) = &self.mode {
+            Some(items)
+        } else {
+            None
+        }
     }
     /// 是否列出最近的文件。
     pub(crate) fn recent_files(&self) -> bool {

@@ -474,7 +474,15 @@ fn two_projects(name: &str) -> (Winc, crate::winc::WindowKey, PathBuf, PathBuf) 
         state.remember(&first);
     });
     app.relayout();
+    // 列表栏的内容由应用层同步。
+    winc.settle_for_test();
     (winc, key, a, b)
+}
+
+/// 在 `from` 的窗口中打开目录 `folder`，作为本窗口的另一个项目。
+fn open_project(winc: &mut Winc, from: crate::winc::WindowKey, folder: &Path) {
+    winc.app(from).add_picked_project(folder.to_path_buf());
+    winc.settle_for_test();
 }
 
 /// 点击项目列表中第 `at` 行，返回随后显示的项目。
@@ -492,7 +500,7 @@ fn switching_projects_keeps_the_background_project_as_it_was() {
     let (mut winc, first, a, b) = two_projects("windows-switch-project");
     winc.app(first).run(Command::Insert("// 未保存\n".into()));
 
-    click_project(&mut winc, first, 1);
+    open_project(&mut winc, first, &b);
     let second = winc.keys()[1];
     assert_eq!(winc.app(second).editor.root(), Some(b.as_path()));
     assert!(winc.app(second).frame.renderer.is_some());
@@ -509,7 +517,8 @@ fn switching_projects_keeps_the_background_project_as_it_was() {
     // 转入后台的项目的现场仍待记录。
     assert!(winc.app(first).window.session_due);
 
-    click_project(&mut winc, second, 1);
+    // 本窗口中的项目顺序固定：a 仍在第一行。
+    click_project(&mut winc, second, 0);
     assert_eq!(winc.keys(), [first, second], "切回已建立的项目，不再新建");
     let app = winc.app(first);
     assert!(app.frame.renderer.is_some());
@@ -518,25 +527,18 @@ fn switching_projects_keeps_the_background_project_as_it_was() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
-/// 切换后行已重排：紧接着的第二击不会切到落在同一位置的另一个项目。不在最近列表中的正在打开
-/// 的项目仍列出。
+/// 切换项目时本窗口的项目不重排；清空最近列表后仍列出。
 #[test]
-fn the_second_click_after_switching_does_not_switch_back() {
+fn switching_keeps_the_order_of_the_window_projects() {
     let (mut winc, first, a, b) = two_projects("windows-double-click-project");
-    click_project(&mut winc, first, 1);
+    open_project(&mut winc, first, &b);
     let second = winc.keys()[1];
-    let app = winc.app(second);
-    // 列表依次是 b、a：点第二行切到 a，a 随即排到第一行，原位置换成 b。
-    let row = winc_layout::project_row(app.layout.projects, 1, 0.0);
-    app.pointer.last_click = None;
-    click(app, (row.x + row.w / 2.0, row.y + row.h / 2.0));
-    winc.settle_for_test();
+    click_project(&mut winc, second, 0);
     let app = winc.app(first);
     assert!(app.frame.renderer.is_some());
-    click(app, (row.x + row.w / 2.0, row.y + row.h / 2.0));
-    winc.settle_for_test();
-    let app = winc.app(first);
-    assert!(app.frame.renderer.is_some());
+    let src = a.join("src");
+    let order: Vec<_> = app.window_projects().collect();
+    assert_eq!(order, [src.as_path(), b.as_path()]);
     // 最近列表为空时，两个正在打开的项目仍然列出。
     app.state.clear_recent(&[]);
     assert_eq!(app.project_rows().count(), 2);
@@ -548,9 +550,9 @@ fn the_second_click_after_switching_does_not_switch_back() {
 #[test]
 fn removing_a_background_project_keeps_the_current_one_and_the_files() {
     let (mut winc, first, a, b) = two_projects("windows-remove-project");
-    click_project(&mut winc, first, 1);
+    open_project(&mut winc, first, &b);
     let second = winc.keys()[1];
-    click_project(&mut winc, second, 1);
+    click_project(&mut winc, second, 0);
 
     let app = winc.app(first);
     let row = winc_layout::project_row(app.layout.projects, 1, 0.0);
@@ -579,7 +581,7 @@ fn quitting_brings_a_busy_background_project_to_the_front() {
     let (mut winc, first, a, b) = two_projects("windows-quit-busy-project");
     super::terminal::show_terminal(winc.app(first), "");
     winc.app(first).terminal.tabs[0].process = "vim".into();
-    click_project(&mut winc, first, 1);
+    open_project(&mut winc, first, &b);
     let second = winc.keys()[1];
     assert!(winc.app(first).frame.renderer.is_none());
 
@@ -598,12 +600,12 @@ fn closing_a_busy_background_terminal_brings_its_project_to_the_front() {
     let (mut winc, first, a, b) = two_projects("windows-close-busy-terminal");
     super::terminal::show_terminal(winc.app(first), "");
     winc.app(first).terminal.tabs[0].process = "vim".into();
-    click_project(&mut winc, first, 1);
+    open_project(&mut winc, first, &b);
     let second = winc.keys()[1];
 
     let app = winc.app(second);
     // 第一行是刚切到的项目，其后是另一个项目和它的终端。
-    let row = winc_layout::project_row(app.layout.projects, 2, 0.0);
+    let row = winc_layout::project_row(app.layout.projects, 1, 0.0);
     let (_, close) = winc_layout::project_buttons(row);
     click(app, (close.x + close.w / 2.0, close.y + close.h / 2.0));
     winc.settle_for_test();
@@ -619,7 +621,7 @@ fn quitting_asks_about_unsaved_changes_in_a_background_project() {
     let (mut winc, first, a, b) = two_projects("windows-quit-unsaved-project");
     winc.app(first).config.hot_exit = Some(false);
     winc.app(first).run(Command::Insert("// 未保存\n".into()));
-    click_project(&mut winc, first, 1);
+    open_project(&mut winc, first, &b);
     let second = winc.keys()[1];
 
     winc.app(second).request_quit();
@@ -636,7 +638,7 @@ fn quitting_asks_about_unsaved_changes_in_a_background_project() {
 #[test]
 fn closing_the_window_also_closes_background_projects() {
     let (mut winc, first, a, b) = two_projects("windows-close-with-projects");
-    click_project(&mut winc, first, 1);
+    open_project(&mut winc, first, &b);
     let second = winc.keys()[1];
 
     winc.app(second).request_close_window();
@@ -656,11 +658,11 @@ fn renaming_a_listed_terminal_from_its_menu_starts_with_the_old_name() {
     let (mut winc, first, a, b) = two_projects("windows-rename-terminal");
     super::terminal::show_terminal(winc.app(first), "");
     winc.app(first).terminal.tabs[0].name = "构建".into();
-    click_project(&mut winc, first, 1);
+    open_project(&mut winc, first, &b);
     let second = winc.keys()[1];
 
     let app = winc.app(second);
-    app.open_project_row_menu(2, false);
+    app.open_project_row_menu(1, false);
     app.run_menu_command(MenuCommand::ProjectTerminalRename);
     winc.settle_for_test();
 
@@ -682,7 +684,7 @@ fn the_project_chevron_collapses_and_expands_its_terminals() {
     winc.settle_for_test();
     let app = winc.app(key);
     let rows = app.project_rows().count();
-    assert_eq!(rows, 3);
+    assert_eq!(rows, 2);
 
     for expected in [rows - 1, rows] {
         shoot(app, "project-list-collapse");
@@ -759,11 +761,13 @@ fn project_list_can_be_toggled_and_extended() {
 fn a_scrolled_project_list_hits_the_row_under_the_pointer() {
     let (mut winc, first, a, b) = two_projects("windows-scroll-projects");
     let app = winc.app(first);
-    app.update_state(|state| {
-        for i in 0..100 {
-            state.remember(Path::new(&format!("/projects/{i}")));
-        }
-    });
+    app.link.projects = (0..100)
+        .map(|i| crate::app::workspace::project_list::ProjectView {
+            folder: PathBuf::from(format!("/projects/{i}")),
+            terminals: Vec::new(),
+            here: true,
+        })
+        .collect();
     app.relayout();
     let count = app.project_rows().count();
     app.scroll_project_list(f32::MAX);
@@ -771,6 +775,94 @@ fn a_scrolled_project_list_hits_the_row_under_the_pointer() {
     let body = winc_layout::project_body(app.layout.projects);
     let last = app.project_at(body.x + body.w / 2.0, body.bottom() - 1.0);
     assert_eq!(last, Some(count - 1));
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+/// 项目面板调整顺序后切换项目不重排；「关闭」的项目仍留在最近列表中，不会随即重新打开。
+#[test]
+fn the_project_picker_reorders_and_closes_without_forgetting() {
+    use crate::app::PickerPart;
+    use crate::app::workspace::project_picker::ProjectAction;
+    let (mut winc, first, a, b) = two_projects("windows-project-picker");
+    open_project(&mut winc, first, &b);
+    let second = winc.keys()[1];
+    let src = a.join("src");
+    let order = |winc: &mut Winc| {
+        let app = winc.app(second);
+        app.window_projects()
+            .map(Path::to_path_buf)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(&mut winc), [src.clone(), b.clone()]);
+
+    // 行依次是分组标题、a、b：把 b 上移。
+    let app = winc.app(second);
+    app.open_project_picker();
+    super::shoot_if_asked(app, "project-picker");
+    // 选中项跟着项目走，回车不会打开换到原行号上的另一个项目。
+    app.overlays.picker.selected = 2;
+    app.press_picker_part(PickerPart::Project(2, ProjectAction::Up));
+    winc.settle_for_test();
+    assert_eq!(order(&mut winc), [b.clone(), src.clone()]);
+    assert_eq!(winc.app(second).overlays.picker.selected, 1);
+
+    // 关闭正在显示的 b：切到同组的 a，b 仍在最近列表中。
+    let app = winc.app(second);
+    app.press_picker_part(PickerPart::Project(1, ProjectAction::Close));
+    winc.settle_for_test();
+    winc.settle_for_test();
+    assert_eq!(winc.keys(), [first]);
+    let app = winc.app(first);
+    assert_eq!(app.editor.root(), Some(src.as_path()));
+    assert!(app.state.recent.contains(&b));
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+/// 关闭后台项目后回到原来显示的项目。
+#[test]
+fn closing_a_background_project_returns_to_the_shown_one() {
+    let (mut winc, first, a, b) = two_projects("windows-close-returns");
+    open_project(&mut winc, first, &b);
+    let second = winc.keys()[1];
+    let c = search_folder("windows-close-returns-c");
+    winc.app(second).add_picked_project(c.clone());
+    winc.settle_for_test();
+    let third = winc.keys()[2];
+
+    winc.app(third).open_project_picker();
+    // 行依次是分组标题、a、b、c：关闭后台的 b。
+    let close = crate::app::PickerPart::Project(
+        2,
+        crate::app::workspace::project_picker::ProjectAction::Close,
+    );
+    winc.app(third).press_picker_part(close);
+    winc.settle_for_test();
+    winc.settle_for_test();
+
+    assert_eq!(winc.keys(), [first, third]);
+    assert!(winc.app(third).frame.renderer.is_some());
+    for dir in [a, b, c] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// 开着文件时点项目名弹出项目面板，再点一次收起。
+#[test]
+fn clicking_the_project_name_toggles_the_picker() {
+    let (mut winc, first, a, b) = two_projects("windows-click-name");
+    let app = winc.app(first);
+    // 项目名的点击区域在绘制时记下。
+    super::shoot_if_asked(app, "project-picker-before-click");
+    let hit = app.hits.project;
+    let at = (hit.right() - 6.0, hit.y + hit.h / 2.0);
+    click(app, at);
+    assert!(app.overlays.picker.project_items().is_some() && app.overlays.picker.open);
+    super::shoot_if_asked(app, "project-picker-click");
+    app.pointer.last_click = None;
+    click(app, at);
+    assert!(!app.overlays.picker.open);
     let _ = std::fs::remove_dir_all(&a);
     let _ = std::fs::remove_dir_all(&b);
 }

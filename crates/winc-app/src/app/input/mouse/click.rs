@@ -147,7 +147,13 @@ impl App {
             Target::SearchDialog(_)
                 | Target::Scrollbar(Scrollbar::SearchResults | Scrollbar::SearchPreview, _)
         );
+        // 项目名自己负责收起项目面板；这里先关掉的话，随后的点击又会把它打开。
+        let on_project_name = matches!(
+            target,
+            Target::ProjectName | Target::Panel(crate::app::Hover::ProjectName)
+        ) && self.overlays.picker.project_items().is_some();
         let keeps_picker = in_search_dialog
+            || on_project_name
             || matches!(
                 target,
                 Target::None
@@ -709,7 +715,7 @@ impl App {
             }
             Target::TreeTool(tool) => self.run_tree_tool(tool),
             Target::TreeMore => self.open_tree_tools_menu(),
-            Target::ProjectName => self.open_project_menu(),
+            Target::ProjectName => self.open_project_picker(),
             Target::Project(at) | Target::ProjectClose(at) if self.renaming_project_row(at) => {
                 self.set_focus(Focus::TerminalRename);
                 self.click_field(x, y);

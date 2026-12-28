@@ -291,6 +291,7 @@ impl App {
             self.picker_refresh();
             self.relayout();
         }
+        self.refresh_project_picker();
         self.request_redraw();
     }
 
