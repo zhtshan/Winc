@@ -112,14 +112,14 @@ Write every commit subject, and every pull request title, in the form `type: sub
 - `type` is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`,
   `style`, or `test`, in lowercase, followed by a colon and one space. There is no scope in
   parentheses.
-- `subject` describes the change in the imperative mood, in printable ASCII: English letters,
-  digits, spaces, and ASCII punctuation such as `,` `.` `;` `(` `)` `"`. Non-ASCII characters,
-  such as CJK text, full-width punctuation, or emoji, are rejected.
+- `subject` describes the change. It may be written in any language; this fork writes it in
+  Chinese.
 - The body, if any, is free-form. Explain why the change is needed, and wrap it at 72 columns.
 
 Examples:
 
 - `feat: add a minimap to the editor`
+- `fix: 撤销后保持光标所在列`
 - `fix: keep the cursor column after undo`
 - `perf: reuse glyph caches across frames, halving redraw time`
 - `docs: explain the release workflow`

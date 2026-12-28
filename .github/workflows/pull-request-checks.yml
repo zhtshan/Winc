@@ -1,7 +1,7 @@
 # Pull request checks that the branch rules require, read from a pull request without building it.
 #
-# - "Commit messages": the title and the subject of every commit use `type: subject` in printable
-#   ASCII. The rules are in "Commit Messages" in CONTRIBUTING.md.
+# - "Commit messages": the title and the subject of every commit use `type: subject`; the subject
+#   may be written in any language. The rules are in "Commit Messages" in CONTRIBUTING.md.
 # - "Source branch": a pull request into `main` comes from `dev` of this repository.
 # - "Release version": a pull request into `main` carries a version that is not released yet.
 #
@@ -31,13 +31,13 @@ jobs:
       group: commits-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     env:
-      # In the C locale, [[:graph:]] and [[:print:]] match printable ASCII only.
+      # The C locale matches byte by byte, so non-ASCII subjects pass.
       LC_ALL: C
-      PATTERN: '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test): [[:graph:]][[:print:]]*$'
+      PATTERN: '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test): [^[:space:]][^[:cntrl:]]*$'
       # Subjects that Git and GitHub write themselves: reverts and autosquash commits.
       EXEMPT: '^(Revert "|fixup! |squash! |amend! )'
       HINT: >-
-        Use "type: subject" in printable ASCII, for example "fix: keep the cursor column after
+        Use "type: subject", for example "fix: keep the cursor column after
         undo". Types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test.
     steps:
       # Pull requests into `main` are merged with a merge commit, so their title may also start

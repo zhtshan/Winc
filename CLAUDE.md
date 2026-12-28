@@ -111,7 +111,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   git push --force-with-lease origin dev
   ```
 
-- 提交标题和 PR 标题的格式为 `type: subject`：使用英文祈使句，只能包含可打印的 ASCII 字符，不写括号
+- 提交标题和 PR 标题的格式为 `type: subject`：`type` 用英文，`subject` 和提交正文用中文，不写括号
   scope。`type` 可选 `build`、`chore`、`ci`、`docs`、`feat`、`fix`、`perf`、`refactor`、`revert`、
   `style`、`test`。CI 检查每个提交。
 - PR 提交到 `custom`，按 `.github/pull_request_template.md` 填写，有可见变化时附上改动前后的截图。
