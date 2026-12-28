@@ -175,8 +175,9 @@ fn nested_repo_ignored_by_parent_uses_its_own_gitignore_boundary() {
     let Some(outer) = repo_at(&dir) else {
         return;
     };
+    // 开发者的全局忽略列表可能包含 `.gitignore`，添加时用 `-f`。
     std::fs::write(outer.join(".gitignore"), "/inner/\n/tmp/\n").unwrap();
-    git_in(&outer, &["add", ".gitignore"]);
+    git_in(&outer, &["add", "-f", ".gitignore"]);
     git_in(&outer, &["commit", "-m", "ignore inner and tmp"]);
     std::fs::create_dir_all(outer.join("tmp")).unwrap();
     std::fs::write(outer.join("tmp/junk.txt"), "ignored\n").unwrap();
@@ -185,7 +186,7 @@ fn nested_repo_ignored_by_parent_uses_its_own_gitignore_boundary() {
         return;
     };
     std::fs::write(inner.join(".gitignore"), "/target/\n").unwrap();
-    git_in(&inner, &["add", ".gitignore"]);
+    git_in(&inner, &["add", "-f", ".gitignore"]);
     git_in(&inner, &["commit", "-m", "ignore target"]);
     std::fs::create_dir_all(inner.join("target")).unwrap();
     std::fs::write(inner.join("target/out.bin"), "ignored\n").unwrap();
