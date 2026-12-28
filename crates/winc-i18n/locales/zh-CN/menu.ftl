@@ -318,9 +318,8 @@ menu-md-block-callout-caution = 注意
 
 menu-project-new-terminal = 终端
 menu-project-new-window = 在新窗口中打开项目
-menu-project-move-up = 上移
-menu-project-move-down = 下移
 menu-project-rename = 重命名项目
 menu-project-terminal-rename = 重命名标题
 menu-project-remove = 移除
 menu-project-untitled-open = 请先保存或关闭未命名的文件
+menu-project-recent-open = 项目正在打开，请在项目列表中移除

@@ -97,6 +97,7 @@ impl App {
                 mouse: (0.0, 0.0),
                 drag: Drag::None,
                 last_click: None,
+                project_switched: false,
                 pressed_tab: None,
                 title_click: None,
                 expand_tab: None,

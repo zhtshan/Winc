@@ -13,6 +13,8 @@ impl App {
         to.pointer.option_side = self.pointer.option_side;
         to.pointer.mouse = self.pointer.mouse;
         to.pointer.cursor_inside = self.pointer.cursor_inside;
+        to.pointer.last_click = self.pointer.last_click;
+        to.pointer.project_switched = self.pointer.project_switched;
         self.cursor_left();
         // 按失去焦点处理：自动保存、收起弹出层、结束拖动、取消组字。
         self.focus_changed(false);

@@ -115,7 +115,7 @@ impl Winc {
     fn remove_project(&mut self, from: WindowKey, folder: PathBuf) -> Option<Request> {
         let Some(key) = self.project_window(&folder) else {
             let app = self.by_key(from)?;
-            app.change_recent(RecentChange::RemoveProject(folder));
+            app.change_recent(RecentChange::Folder(folder));
             app.relayout();
             app.request_redraw();
             return None;
@@ -196,14 +196,14 @@ impl Winc {
         let Some(folder) = app.closing.removing.take() else {
             return;
         };
-        app.change_recent(RecentChange::RemoveProject(folder));
+        app.change_recent(RecentChange::Folder(folder));
         app.relayout();
         app.request_redraw();
         // 还留着未命名的文档时停在这里，切走后这些文档无法从列表切回。
         if !app.is_blank() {
             return;
         }
-        let next = app.state.projects.first().cloned();
+        let next = app.state.recent.first().cloned();
         let Some(group) = self.slot(key).map(|slot| slot.group) else {
             return;
         };
@@ -313,6 +313,7 @@ impl Winc {
             // 原来所在的系统窗口已经关掉的项目并入本组。
             self.slot_mut(found)?.group = group;
             self.switch_to(found);
+            self.by_key(found)?.remember_workspace();
             return None;
         }
 
@@ -336,8 +337,8 @@ impl Winc {
         slot.adopted = false;
         slot.app.open_project_folder(&folder);
         self.switch_to(key);
-        // 移交窗口时列表换成了原项目的那一份，其中没有刚添加的项目。
-        self.by_key(key)?.remember_project();
+        // 移交窗口时列表换成了原项目的那一份，切换之后再记为最近打开。
+        self.by_key(key)?.remember_workspace();
         None
     }
 
@@ -356,8 +357,8 @@ impl Winc {
         let Ok([from, to]) = self.windows.get_disjoint_mut([from, to]) else {
             return;
         };
-        // 项目列表以正在显示的项目为准：它是打开目录时记入列表的那一个。
-        to.app.state.projects.clone_from(&from.app.state.projects);
+        // 项目列表以正在显示的项目为准。
+        to.app.state.adopt_recent(&from.app.state);
         from.app.hand_over_window(&mut to.app, !to.adopted);
         from.shown = false;
         to.shown = true;

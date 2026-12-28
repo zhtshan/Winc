@@ -716,8 +716,11 @@ impl App {
                 self.request_redraw();
             }
             Target::Project(at) => {
-                let double = self.click_count(x, y) == 2;
-                self.press_project_row(at, double);
+                let clicks = self.click_count(x, y);
+                // 上一击切换了项目时各行已经重排，同一位置现在是别的行。
+                if clicks == 1 || !self.pointer.project_switched {
+                    self.press_project_row(at, clicks == 2);
+                }
             }
             Target::ProjectClose(at) => self.close_project_row(at),
             Target::ProjectAdd(at) => self.open_project_row_menu(at, true),

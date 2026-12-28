@@ -1102,6 +1102,15 @@ impl App {
             Some(RowAction::Host(target)) => Some(target.clone()),
             _ => None,
         };
+        // 正在打开的项目保留；主机上还有这样的项目时，密钥文件一并保留。
+        let listed = folders.len();
+        let folders: Vec<PathBuf> = (folders.into_iter())
+            .filter(|folder| !self.opened_projects().any(|opened| opened == folder))
+            .collect();
+        let host = host.filter(|_| folders.len() == listed);
+        if folders.len() < listed {
+            self.flash(winc_i18n::t!("menu-project-recent-open"));
+        }
         let selected = self.overlays.picker.selected;
         let removed = host.clone();
         self.update_state(move |state| {

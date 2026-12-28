@@ -40,6 +40,8 @@ pub(crate) struct Pointer {
     pub(in crate::app) drag: Drag,
     /// 上一次鼠标按下，用于识别连击。
     pub(in crate::app) last_click: Option<Click>,
+    /// 上一次在项目列表中的按下是否切换了项目。切换后各行重新排列，连击的后续按下不再处理。
+    pub(in crate::app) project_switched: bool,
     /// 上一次鼠标按下所在的编辑器标签；与 `last_click` 一起识别同一个标签上的双击。
     pub(in crate::app) pressed_tab: Option<DocumentId>,
     /// 上一次在顶栏空白处的按下，用于识别双击。

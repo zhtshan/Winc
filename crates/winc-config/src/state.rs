@@ -119,8 +119,6 @@ pub struct State {
     pub recent: Vec<PathBuf>,
     /// 最近打开的文件，最新的在前，不重复；所有窗口共用。
     pub recent_files: Vec<PathBuf>,
-    /// 项目列表栏中的项目（目录或项目文件），按加入的先后排列，不重复；所有窗口共用。
-    pub projects: Vec<PathBuf>,
     /// 项目列表中收起了终端行的项目。
     pub collapsed_projects: Vec<PathBuf>,
     /// 是否已隐藏项目列表栏。

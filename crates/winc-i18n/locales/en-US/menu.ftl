@@ -328,9 +328,8 @@ menu-md-block-callout-caution = Caution
 
 menu-project-new-terminal = Terminal
 menu-project-new-window = Open Project in New Window
-menu-project-move-up = Move Up
-menu-project-move-down = Move Down
 menu-project-rename = Rename Project
 menu-project-terminal-rename = Rename Title
 menu-project-remove = Remove
 menu-project-untitled-open = Save or close the untitled files first
+menu-project-recent-open = This project is open. Remove it from the project list.

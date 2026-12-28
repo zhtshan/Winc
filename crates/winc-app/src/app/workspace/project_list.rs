@@ -85,9 +85,19 @@ impl App {
         self.request_project(ProjectRequest::Show(from, folder));
     }
 
+    /// 项目列表中已经打开的项目；不提供列表栏时为空。
+    pub(crate) fn opened_projects(&self) -> impl Iterator<Item = &Path> {
+        let views = self.offers_project_list().then_some(&self.link.projects);
+        views.into_iter().flatten().map(|v| v.folder.as_path())
+    }
+
     /// 项目列表从上到下的各行：每个项目一行，其下是它的终端；收起的项目不列出终端。
     pub(crate) fn project_rows(&self) -> impl Iterator<Item = ProjectRow<'_>> {
-        self.state.projects.iter().flat_map(|folder| {
+        // 正在打开但不在最近列表中的项目（停用了记录最近打开的目录）排在末尾，否则切走后
+        // 无法切回。
+        let unlisted = (self.link.projects.iter().map(|v| &v.folder))
+            .filter(|folder| !self.state.recent.contains(folder));
+        self.state.recent.iter().chain(unlisted).flat_map(|folder| {
             let shown = !self.project_collapsed(folder);
             let view = (self.link.projects.iter()).find(|v| shown && v.folder == *folder);
             let terminals = view.into_iter().flat_map(|v| &v.terminals);
@@ -161,6 +171,7 @@ impl App {
             Some(ProjectRow::Terminal(folder, t)) if self.is_current(folder) => Some(t.id),
             _ => None,
         };
+        self.pointer.project_switched = false;
         if double && let Some(id) = own {
             self.rename_project_terminal(id);
             return;
@@ -174,6 +185,7 @@ impl App {
             }
             _ => return,
         };
+        self.pointer.project_switched = own.is_none();
         self.request_project(request);
     }
 
@@ -222,7 +234,7 @@ impl App {
     pub(crate) fn project_spin_tick(&mut self, now: Instant) -> Option<Instant> {
         let spinning = self.window.handle.is_some()
             && self.layout.projects.w > 0.0
-            && (self.state.projects.iter()).any(|folder| self.project_busy(folder));
+            && (self.link.projects.iter()).any(|v| self.project_busy(&v.folder));
         if !spinning {
             self.link.spin_due = None;
             return None;
@@ -266,14 +278,10 @@ impl App {
     /// 「…」和右键菜单的各项。已经打开的项目不能再在新窗口中打开。
     pub(crate) fn project_row_menu(&self, folder: &Path) -> Vec<MenuEntry> {
         let opened = self.link.projects.iter().any(|v| v.folder == folder);
-        let at = self.state.projects.iter().position(|p| p == folder);
-        let last = self.state.projects.len().saturating_sub(1);
         use MenuCommand::*;
         vec![
             MenuEntry::Item(ProjectNewWindow, !opened),
             MenuEntry::Separator,
-            MenuEntry::Item(ProjectMoveUp, at.is_some_and(|at| at > 0)),
-            MenuEntry::Item(ProjectMoveDown, at.is_some_and(|at| at < last)),
             MenuEntry::Item(ProjectRename, true),
             MenuEntry::Separator,
             MenuEntry::Item(ProjectRemove, true),
@@ -296,11 +304,6 @@ impl App {
             MenuCommand::ProjectNewWindow => {
                 let request = crate::winc::Request::NewWindow(Some(folder));
                 self.link.shared.request(request);
-            }
-            MenuCommand::ProjectMoveUp | MenuCommand::ProjectMoveDown => {
-                let up = command == MenuCommand::ProjectMoveUp;
-                self.change_recent(super::recent::RecentChange::MoveProject(folder, up));
-                self.request_redraw();
             }
             MenuCommand::ProjectRename => self.ask_rename_recent(folder),
             MenuCommand::ProjectRemove => {

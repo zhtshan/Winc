@@ -42,8 +42,8 @@ static WRITTEN: Mutex<Option<(Vec<PathBuf>, Vec<PathBuf>)>> = Mutex::new(None);
 /// 把最近打开的目录 `recent`（最近的在前）写入任务栏的跳转列表，在后台线程中完成。
 ///
 /// 与上一次写入的相同时不做任何事。用户在跳转列表中移除的项同时从状态文件 `state` 的最近列表
-/// 中移除。写入失败（如系统设置中关闭了跳转列表）时不提示。
-pub fn sync_jump_list(recent: &[PathBuf], files: &[PathBuf], state: &Path) {
+/// 中移除，`keep` 中正在打开的项目除外。写入失败（如系统设置中关闭了跳转列表）时不提示。
+pub fn sync_jump_list(recent: &[PathBuf], files: &[PathBuf], keep: Vec<PathBuf>, state: &Path) {
     let Ok(mut written) = WRITTEN.lock() else {
         return;
     };
@@ -68,7 +68,9 @@ pub fn sync_jump_list(recent: &[PathBuf], files: &[PathBuf], state: &Path) {
             if !removed.is_empty() {
                 let forget = |state: &mut winc_config::State| {
                     for path in &removed {
-                        state.forget(path);
+                        if !keep.contains(path) {
+                            state.forget(path);
+                        }
                         state.forget_file(path);
                     }
                 };

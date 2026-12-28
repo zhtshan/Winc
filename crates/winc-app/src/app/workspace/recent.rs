@@ -125,8 +125,8 @@ pub(crate) enum Recent<'a> {
 /// 对最近列表的一次修改，在做出的窗口执行后转给其他窗口。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecentChange {
-    /// 清空最近目录、最近文件和最近用过的命令。
-    Clear,
+    /// 清空最近目录、最近文件和最近用过的命令，保留列出的正在打开的项目。
+    Clear(Vec<PathBuf>),
     /// 移除一个目录。
     Folder(PathBuf),
     /// 移除一个文件。
@@ -140,10 +140,6 @@ pub enum RecentChange {
     Alias(PathBuf, String),
     /// 置顶（`.1` 为真）或取消置顶目录（`.0`）。
     Pin(PathBuf, bool),
-    /// 从项目列表中移除一个目录。
-    RemoveProject(PathBuf),
-    /// 把项目列表中的目录（`.0`）上移（`.1` 为真）或下移一位。
-    MoveProject(PathBuf, bool),
     /// 收起（`.1` 为真）或展开项目列表中的目录（`.0`）。
     CollapseProject(PathBuf, bool),
     /// 隐藏（`.0` 为真）或显示项目列表栏。
@@ -153,9 +149,7 @@ pub enum RecentChange {
 impl RecentChange {
     fn apply(&self, state: &mut State) {
         match self {
-            Self::Clear => state.clear_recent(),
-            Self::RemoveProject(folder) => state.remove_project(folder),
-            Self::MoveProject(folder, up) => state.move_project(folder, *up),
+            Self::Clear(keep) => state.clear_recent(keep),
             Self::CollapseProject(folder, on) => state.collapse_project(folder, *on),
             Self::HideProjects(hidden) => state.projects_hidden = *hidden,
             Self::Folder(path) => state.remove_recent_folder(path),
@@ -223,11 +217,18 @@ impl App {
 
     /// 清空最近列表和最近用过的命令（已确认）。
     pub(in crate::app) fn clear_recent(&mut self) {
-        self.change_recent(RecentChange::Clear);
+        let keep = self.opened_projects().map(Path::to_path_buf).collect();
+        self.change_recent(RecentChange::Clear(keep));
     }
 
     /// 从最近列表中移除 `path`：`folder` 为 `true` 时是目录，否则是文件。
+    ///
+    /// 正在打开的项目不在这里移除：它在项目列表中的一行随之消失，无法再切回。
     pub(in crate::app) fn remove_recent(&mut self, path: PathBuf, folder: bool) {
+        if folder && self.opened_projects().any(|opened| opened == path) {
+            self.flash(winc_i18n::t!("menu-project-recent-open"));
+            return;
+        }
         let change = if folder {
             RecentChange::Folder(path)
         } else {
@@ -268,14 +269,12 @@ impl App {
     fn drop_pending_recent(&mut self, change: &RecentChange) {
         let pending = &mut self.history.pending_recent;
         match change {
-            RecentChange::Clear => pending.clear(),
+            RecentChange::Clear(_) => pending.clear(),
             RecentChange::File(file) => pending.retain(|(path, _)| path != file),
             RecentChange::Folder(_)
             | RecentChange::Missing { .. }
             | RecentChange::Alias(..)
             | RecentChange::Pin(..)
-            | RecentChange::RemoveProject(_)
-            | RecentChange::MoveProject(..)
             | RecentChange::CollapseProject(..)
             | RecentChange::HideProjects(_) => {}
         }

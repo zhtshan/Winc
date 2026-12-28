@@ -211,10 +211,6 @@ pub enum MenuCommand {
     ProjectNewTerminal,
     /// 在新窗口中打开项目列表中的项目。
     ProjectNewWindow,
-    /// 项目列表中上移一位。
-    ProjectMoveUp,
-    /// 项目列表中下移一位。
-    ProjectMoveDown,
     /// 重命名项目列表中的项目。
     ProjectRename,
     /// 重命名项目列表中的终端。

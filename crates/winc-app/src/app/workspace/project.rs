@@ -349,8 +349,9 @@ impl App {
                 if let Some(workspace) = &mut self.editor.workspace {
                     workspace.set_project(Some(file.clone()));
                 }
-                if let Some(previous) = previous {
-                    self.update_state(move |state| state.replace_project(&previous, &file));
+                self.remember_workspace();
+                if let Some(previous) = previous.filter(|previous| *previous != file) {
+                    self.update_state(move |state| state.replace_recent_folder(&previous, &file));
                 }
                 self.folders_changed();
                 self.flash(t!("workspace-project-saved", name = name));

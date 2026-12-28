@@ -402,23 +402,15 @@ fn registry_rename_preserves_origin_but_transfer_does_not() {
 }
 
 #[test]
-fn projects_survive_a_reload_and_older_files_still_load() {
-    let old = State::parse(r#"{"recent":["/p/x"]}"#);
-    assert_eq!(old.recent, [Path::new("/p/x")]);
-    assert!(old.projects.is_empty());
-
+fn old_project_lists_merge_into_recents_and_clearing_keeps_open_ones() {
     let (x, y) = (Path::new("/p/x"), Path::new("/p/y"));
-    let mut state = State::default();
-    for folder in [x, y, x] {
-        state.add_project(folder);
-    }
-    state.clear_recent();
+    let mut state = State::parse(r#"{"recent":["/p/x"],"projects":["/p/y","/p/x"]}"#);
+    assert_eq!(state.recent, [x, y]);
     state.collapse_project(y, true);
+    state.clear_recent(&[y.to_path_buf()]);
     let mut read = State::parse(&state.to_json());
+    assert_eq!(read.recent, [y]);
     assert_eq!(read.collapsed_projects, [y]);
-    assert_eq!(read.projects, [x, y]);
-    read.replace_project(x, Path::new("/p/x.winc"));
-    assert_eq!(read.projects, [Path::new("/p/x.winc"), y]);
-    read.remove_project(Path::new("/p/x.winc"));
-    assert_eq!(State::parse(&read.to_json()).projects, [y]);
+    read.remove_recent_folder(y);
+    assert!(read.recent.is_empty() && read.collapsed_projects.is_empty());
 }

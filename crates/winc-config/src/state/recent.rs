@@ -29,6 +29,7 @@ impl State {
     /// 从最近列表中移除目录 `folder`；现场、上次的目录和别名都保留，以后打开时仍可恢复。
     pub fn remove_recent_folder(&mut self, folder: &Path) {
         self.recent.retain(|path| path != folder);
+        self.collapse_project(folder, false);
         self.prune_recent_details();
         self.assign_badges();
     }
@@ -51,13 +52,34 @@ impl State {
         self.assign_badges();
     }
 
-    /// 清空最近目录、最近文件和最近用过的命令。现场、上次的目录和别名都保留。
-    pub fn clear_recent(&mut self) {
-        self.recent.clear();
+    /// 清空最近目录、最近文件和最近用过的命令，`keep` 中的目录（正在打开的项目）留在列表中。
+    /// 现场、上次的目录和别名都保留。
+    pub fn clear_recent(&mut self, keep: &[PathBuf]) {
+        self.recent.retain(|path| keep.contains(path));
+        self.collapsed_projects.retain(|path| keep.contains(path));
         self.recent_files.clear();
         self.recent_details.commands.clear();
         self.prune_recent_details();
         self.assign_badges();
+    }
+
+    /// 用列表中已有的 `to` 取代 `from`（目录另存为项目文件），置顶和收起状态随之转给 `to`。
+    pub fn replace_recent_folder(&mut self, from: &Path, to: &Path) {
+        let pinned = self.recent_pinned(from);
+        if self.collapsed_projects.iter().any(|path| path == from) {
+            self.collapse_project(to, true);
+        }
+        self.remove_recent_folder(from);
+        if pinned {
+            self.set_recent_pinned(to, true);
+        }
+    }
+
+    /// 把最近列表换成 `other` 中的那一份：系统窗口移交给另一个项目时，项目列表保持不变。
+    pub fn adopt_recent(&mut self, other: &State) {
+        self.recent.clone_from(&other.recent);
+        self.recent_files.clone_from(&other.recent_files);
+        self.recent_details.clone_from(&other.recent_details);
     }
 
     /// 返回命令面板中最近用过的条目的标识，最近的在前，其中可能有当前不存在的条目。

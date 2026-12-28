@@ -467,7 +467,12 @@ fn two_projects(name: &str) -> (Winc, crate::winc::WindowKey, PathBuf, PathBuf) 
     let key = winc.add_detached(app_with(&a.join("src/main.rs"), false));
     let other = b.clone();
     let app = winc.app(key);
-    app.update_state(move |state| state.add_project(&other));
+    let first = a.join("src");
+    // 最近打开的排在前面：列表中依次是 a、b。
+    app.update_state(move |state| {
+        state.remember(&other);
+        state.remember(&first);
+    });
     app.relayout();
     (winc, key, a, b)
 }
@@ -476,6 +481,8 @@ fn two_projects(name: &str) -> (Winc, crate::winc::WindowKey, PathBuf, PathBuf) 
 fn click_project(winc: &mut Winc, from: crate::winc::WindowKey, at: usize) {
     let app = winc.app(from);
     let row = winc_layout::project_row(app.layout.projects, at);
+    // 与上一次点击分开，不算连击。
+    app.pointer.last_click = None;
     click(app, (row.x + row.w / 2.0, row.y + row.h / 2.0));
     winc.settle_for_test();
 }
@@ -490,16 +497,49 @@ fn switching_projects_keeps_the_background_project_as_it_was() {
     assert_eq!(winc.app(second).editor.root(), Some(b.as_path()));
     assert!(winc.app(second).frame.renderer.is_some());
     assert!(winc.app(first).frame.renderer.is_none());
+    // 正在打开的项目不能从最近列表中单独移除，清空时也保留。
+    let app = winc.app(second);
+    let listed = app.state.recent.clone();
+    assert_eq!(listed, [b.clone(), a.join("src")], "刚切到的项目排在最前");
+    app.remove_recent(a.join("src"), true);
+    app.clear_recent();
+    assert_eq!(app.state.recent, listed);
     // 后台项目不算作窗口：只有一个系统窗口时，关闭它按最后一个窗口处理。
     assert!(!winc.app(second).link.shared.others());
     // 转入后台的项目的现场仍待记录。
     assert!(winc.app(first).window.session_due);
 
-    click_project(&mut winc, second, 0);
+    click_project(&mut winc, second, 1);
     assert_eq!(winc.keys(), [first, second], "切回已建立的项目，不再新建");
     let app = winc.app(first);
     assert!(app.frame.renderer.is_some());
     assert!(app.editor.active().unwrap().history.has_changes());
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+/// 切换后行已重排：紧接着的第二击不会切到落在同一位置的另一个项目。不在最近列表中的正在打开
+/// 的项目仍列出。
+#[test]
+fn the_second_click_after_switching_does_not_switch_back() {
+    let (mut winc, first, a, b) = two_projects("windows-double-click-project");
+    click_project(&mut winc, first, 1);
+    let second = winc.keys()[1];
+    let app = winc.app(second);
+    // 列表依次是 b、a：点第二行切到 a，a 随即排到第一行，原位置换成 b。
+    let row = winc_layout::project_row(app.layout.projects, 1);
+    app.pointer.last_click = None;
+    click(app, (row.x + row.w / 2.0, row.y + row.h / 2.0));
+    winc.settle_for_test();
+    let app = winc.app(first);
+    assert!(app.frame.renderer.is_some());
+    click(app, (row.x + row.w / 2.0, row.y + row.h / 2.0));
+    winc.settle_for_test();
+    let app = winc.app(first);
+    assert!(app.frame.renderer.is_some());
+    // 最近列表为空时，两个正在打开的项目仍然列出。
+    app.state.clear_recent(&[]);
+    assert_eq!(app.project_rows().count(), 2);
     let _ = std::fs::remove_dir_all(&a);
     let _ = std::fs::remove_dir_all(&b);
 }
@@ -510,7 +550,7 @@ fn removing_a_background_project_keeps_the_current_one_and_the_files() {
     let (mut winc, first, a, b) = two_projects("windows-remove-project");
     click_project(&mut winc, first, 1);
     let second = winc.keys()[1];
-    click_project(&mut winc, second, 0);
+    click_project(&mut winc, second, 1);
 
     let app = winc.app(first);
     let row = winc_layout::project_row(app.layout.projects, 1);
@@ -524,7 +564,7 @@ fn removing_a_background_project_keeps_the_current_one_and_the_files() {
     assert_eq!(winc.keys(), [first]);
     let app = winc.app(first);
     let src = a.join("src");
-    assert_eq!(app.state.projects, std::slice::from_ref(&src));
+    assert_eq!(app.state.recent, std::slice::from_ref(&src));
     assert_eq!(app.editor.root(), Some(src.as_path()));
     assert!(app.frame.renderer.is_some());
     assert!(b.join("src/main.rs").exists());
@@ -562,7 +602,8 @@ fn closing_a_busy_background_terminal_brings_its_project_to_the_front() {
     let second = winc.keys()[1];
 
     let app = winc.app(second);
-    let row = winc_layout::project_row(app.layout.projects, 1);
+    // 第一行是刚切到的项目，其后是另一个项目和它的终端。
+    let row = winc_layout::project_row(app.layout.projects, 2);
     let (_, close) = winc_layout::project_buttons(row);
     click(app, (close.x + close.w / 2.0, close.y + close.h / 2.0));
     winc.settle_for_test();
@@ -619,7 +660,7 @@ fn renaming_a_listed_terminal_from_its_menu_starts_with_the_old_name() {
     let second = winc.keys()[1];
 
     let app = winc.app(second);
-    app.open_project_row_menu(1, false);
+    app.open_project_row_menu(2, false);
     app.run_menu_command(MenuCommand::ProjectTerminalRename);
     winc.settle_for_test();
 
@@ -701,7 +742,7 @@ fn project_list_can_be_toggled_and_extended() {
     let shown = winc.keys()[1];
     let app = winc.app(shown);
     assert_eq!(app.editor.root(), Some(added.as_path()));
-    assert!(app.state.projects.contains(&added));
+    assert_eq!(app.state.recent[0], added);
     // 目录选定时发起的项目已在后台：仍然打开。
     let late = search_folder("windows-toggle-project-list-d");
     winc.app(first).add_picked_project(late.clone());
