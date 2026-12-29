@@ -6,6 +6,7 @@
 //! [`find`]，命令块在 [`blocks`]，链接在 [`link`]，编辑器交互在 [`editor`]，进程在 [`helper`]，
 //! 光标的形状和闪烁在 [`cursor`]。
 
+mod activity;
 mod area;
 mod blocks;
 mod cursor;
@@ -59,6 +60,7 @@ use super::animation::{Clock, SIDEBAR_ANIMATION};
 use super::{App, CloseRequest, Focus, UserEvent};
 use winc_theme::{Palette, TOP_BAR, TOP_BAR_END};
 
+pub(crate) use activity::TermActivity;
 pub(crate) use blocks::{ErrorNav, format_duration};
 pub(crate) use docks::{Dock, DockState};
 #[cfg(any(target_os = "macos", all(test, unix)))]
@@ -845,10 +847,12 @@ impl App {
             .filter_map(|tab| tab.busy().map(str::to_owned))
     }
 
-    /// 各终端标签的编号、名字，和其中是否有程序在运行。
-    pub(crate) fn terminal_rows(&self) -> impl Iterator<Item = (u16, &str, bool)> {
-        (self.terminal.all_tabs())
-            .map(|tab| (tab.id, tab.label(), tab.panes().any(|p| p.busy().is_some())))
+    /// 各终端标签的编号、名字和运行状态；拆分时状态取各个终端里最要紧的一个。
+    pub(crate) fn terminal_rows(&self) -> impl Iterator<Item = (u16, &str, TermActivity)> {
+        (self.terminal.all_tabs()).map(|tab| {
+            let activity = tab.panes().map(TermTab::activity).max();
+            (tab.id, tab.label(), activity.unwrap_or(TermActivity::Idle))
+        })
     }
 
     /// 关闭编号为 `id` 的终端标签前是否要先向用户确认。

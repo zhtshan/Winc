@@ -335,7 +335,7 @@ impl Winc {
                         view.folder == folder
                             && view.here == (group == own)
                             && (view.terminals.iter())
-                                .map(|t| (t.id, t.name.as_str(), t.busy))
+                                .map(|t| (t.id, t.name.as_str(), t.activity))
                                 .eq(app.terminal_rows())
                     })
         };
@@ -355,10 +355,10 @@ impl Winc {
         let views: Vec<(WindowKey, ProjectView)> = opened()
             .map(|(folder, group, app)| {
                 let terminals = (app.terminal_rows())
-                    .map(|(id, name, busy)| ProjectTerminal {
+                    .map(|(id, name, activity)| ProjectTerminal {
                         id,
                         name: name.to_owned(),
-                        busy,
+                        activity,
                     })
                     .collect();
                 let view = ProjectView {

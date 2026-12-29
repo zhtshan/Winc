@@ -886,6 +886,16 @@ pub fn terminal(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: R
     framed(frame, Icon::Terminal, center, color, clip);
 }
 
+/// 绘制 Claude Code 的星芒图标，直径约 12，固定用它的品牌橙色。
+pub fn claude(frame: &mut Frame<'_>, (cx, cy): (f32, f32), clip: Rect) {
+    let rays: [Stroke; 8] = std::array::from_fn(|i| {
+        let (sin, cos) = (i as f32 * PI / 4.0).sin_cos();
+        let radius = if i % 2 == 0 { 6.0 } else { 5.0 };
+        Stroke::Line(cx, cy, cx + radius * cos, cy + radius * sin)
+    });
+    frame.stroke(&rays, 1.5, Color::hex(0xD97757), clip);
+}
+
 /// 绘制连接远端主机的图标：与终端图标同宽的上下两个圆角机箱，各有一道短线表示指示灯。
 ///
 /// 用于状态栏，位于终端图标的左边，线宽和外框的宽度与它一致。

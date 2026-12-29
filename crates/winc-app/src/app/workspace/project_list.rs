@@ -7,6 +7,7 @@ use winc_layout::PROJECT_LIST_WIDTH;
 use super::*;
 use crate::app::input::context_menu::{MenuEntry, MenuTarget, menu_below};
 use crate::app::input::mouse::target::Target;
+use crate::app::terminal::TermActivity;
 use crate::winc::ProjectRequest;
 
 /// 一个已建立的项目中要列在项目列表里的内容，由应用层提供。
@@ -25,8 +26,8 @@ pub(crate) struct ProjectView {
 pub(crate) struct ProjectTerminal {
     pub id: u16,
     pub name: String,
-    /// 是否有程序在运行。
-    pub busy: bool,
+    /// 运行状态。
+    pub activity: TermActivity,
 }
 
 /// 列表中运行状态图标两帧的间隔。长时间运行的程序会持续重绘，间隔取得比动画帧长。
@@ -121,7 +122,11 @@ impl App {
     /// 项目 `folder` 中是否有终端在运行程序。
     pub(crate) fn project_busy(&self, folder: &Path) -> bool {
         let view = self.link.projects.iter().find(|v| v.folder == folder);
-        view.is_some_and(|v| v.terminals.iter().any(|t| t.busy))
+        view.is_some_and(|v| {
+            v.terminals
+                .iter()
+                .any(|t| t.activity == TermActivity::Running)
+        })
     }
 
     /// 点击第 `at` 行的箭头：收起或展开该项目的终端行。

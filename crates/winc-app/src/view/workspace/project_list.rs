@@ -1,6 +1,7 @@
 //! 项目列表栏的绘制。
 
 use super::*;
+use crate::app::terminal::TermActivity;
 use crate::app::workspace::project_list::ProjectRow;
 use crate::app::{Focus, Parent, recent_parents};
 use std::path::PathBuf;
@@ -25,8 +26,9 @@ fn duplicate_parents(app: &App) -> Vec<Option<Parent>> {
 
 /// 绘制项目列表栏：卡片里每个项目一行，其下是它的终端；当前项目高亮。指针所在的项目行和
 /// 标题行右端是「添加项目」按钮。当前项目行右端显示「+」「…」两个按钮，项目名后显示展开、收起箭头；已收起的项目一直显示
-/// 箭头，其中有程序运行时箭头前另有转动的圆弧。终端行有程序运行时图标换成转动的圆弧，悬停时右端
-/// 显示「×」。同名的项目在名称后淡色显示区分它们的上级目录，放不下的文字截短。
+/// 箭头，其中有程序运行时箭头前另有转动的圆弧。终端行有程序运行时图标换成转动的圆弧，
+/// Claude Code 空闲时换成它的星芒图标，悬停时右端显示「×」。同名的项目在名称后淡色显示区分它们的
+/// 上级目录，放不下的文字截短。
 pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
     let l = &app.layout;
     let card = l.projects;
@@ -156,17 +158,15 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                 draw_button(frame, p, row, body, hovered, false);
                 let icon = (row.x + 20.0, row.y + row.h / 2.0);
                 let clip = row.inset(4.0, 0.0).intersect(body);
-                if terminal.busy {
-                    crate::icons::spinner(
-                        frame,
-                        icon,
-                        5.0,
-                        crate::icons::spin_turn(),
-                        p.accent,
-                        clip,
-                    );
-                } else {
-                    crate::icons::terminal(frame, icon, p.text_dim, clip);
+                match terminal.activity {
+                    TermActivity::Running => {
+                        let turn = crate::icons::spin_turn();
+                        crate::icons::spinner(frame, icon, 5.0, turn, p.accent, clip);
+                    }
+                    TermActivity::Claude => crate::icons::claude(frame, icon, clip),
+                    TermActivity::Idle => {
+                        crate::icons::terminal(frame, icon, p.text_dim, clip);
+                    }
                 }
                 let editing = rename.as_mut().filter(|(id, _)| {
                     app.terminal.rename_in_list && current == Some(folder) && *id == terminal.id
