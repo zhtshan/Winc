@@ -90,6 +90,7 @@ workspace-tree-drag-copy = 复制 { $name }
 
 workspace-open-folder-where = 要在何处打开「{ $name }」？
 workspace-open-folder-where-detail = 在此窗口中打开将关闭「{ $current }」及其标签页和终端。
+workspace-open-folder-where-detail-project = 在此窗口中打开将加入项目列表，「{ $current }」的标签页和终端保持不变。
 workspace-open-folder-this-window = 此窗口
 workspace-open-folder-new-window = 新窗口
 workspace-open-folder-attach = 添加到此项目

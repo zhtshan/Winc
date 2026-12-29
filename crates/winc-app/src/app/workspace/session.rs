@@ -102,7 +102,7 @@ impl App {
         }
         match self.config.open_folder_in_new_window {
             Some(true) => self.new_window(Some(target)),
-            Some(false) => self.switch_folder(&target),
+            Some(false) => self.open_in_this_window(&target),
             None => self.ask_open_folder(target),
         }
     }
@@ -121,10 +121,14 @@ impl App {
             let name = winc_editor::display_name(&target);
             let current = self.editor.root().map(winc_editor::display_name);
             let message = t!("workspace-open-folder-where", name = name);
-            let detail = t!(
-                "workspace-open-folder-where-detail",
-                current = current.unwrap_or_default()
-            );
+            let current = current.unwrap_or_default();
+            let detail = match self.project_list_offered() {
+                true => t!(
+                    "workspace-open-folder-where-detail-project",
+                    current = current
+                ),
+                false => t!("workspace-open-folder-where-detail", current = current),
+            };
             let attach =
                 (self.editor.workspace.as_ref()).is_some_and(|ws| ws.can_add_folder(&target));
             let mut buttons = vec![
@@ -150,7 +154,19 @@ impl App {
             return;
         }
 
-        self.switch_folder(&target);
+        self.open_in_this_window(&target);
+    }
+
+    /// 在此窗口打开目录或项目文件 `target`。
+    ///
+    /// 提供项目列表且已开着目录时，`target` 作为另一个项目加入列表并显示，原项目转入后台，
+    /// 标签和终端保持不变，因此无须确认；否则同 [`Self::switch_folder`]。
+    fn open_in_this_window(&mut self, target: &Path) {
+        if self.project_list_offered() && self.editor.root().is_some() {
+            self.add_picked_project(target.to_path_buf());
+        } else {
+            self.switch_folder(target);
+        }
     }
 
     /// 处理「要在哪里打开」提示框上的选择：`new_window` 为真时在新窗口打开 `path`，否则在此
@@ -170,7 +186,7 @@ impl App {
         if new_window {
             self.new_window(Some(path.to_path_buf()));
         } else {
-            self.switch_folder(path);
+            self.open_in_this_window(path);
         }
     }
 

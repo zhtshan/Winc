@@ -527,6 +527,28 @@ fn switching_projects_keeps_the_background_project_as_it_was() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
+/// 在此窗口打开另一个目录：作为新项目加入，原项目中运行着程序的终端保留在后台，不询问。
+#[cfg(unix)]
+#[test]
+fn opening_a_folder_keeps_the_running_terminals_of_the_current_project() {
+    let (mut winc, first, a, b) = two_projects("windows-open-folder-busy");
+    super::terminal::show_terminal(winc.app(first), "");
+    let app = winc.app(first);
+    app.terminal.tabs[0].process = "vim".into();
+    app.config.open_folder_in_new_window = Some(false);
+    app.open_folder(&b);
+    assert!(app.closing.confirming.is_none());
+    winc.settle_for_test();
+
+    let second = winc.keys()[1];
+    assert_eq!(winc.app(second).editor.root(), Some(b.as_path()));
+    let app = winc.app(first);
+    assert_eq!(app.editor.root(), Some(a.join("src").as_path()));
+    assert_eq!(app.terminal.tabs[0].process, "vim");
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
 /// 切换项目时本窗口的项目不重排；清空最近列表后仍列出。
 #[test]
 fn switching_keeps_the_order_of_the_window_projects() {

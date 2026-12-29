@@ -238,7 +238,7 @@ impl App {
             }
             ProjectItem::Open => {
                 self.close_picker();
-                self.choose_folder_to_open();
+                self.choose_project_to_add();
             }
             ProjectItem::More => {
                 self.close_picker();

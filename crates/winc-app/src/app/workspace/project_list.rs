@@ -114,7 +114,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 在系统对话框中选中目录 `folder`：加入列表并显示。
+    /// 把目录或项目文件 `folder` 加入列表并显示，原项目转入后台。
     pub(crate) fn add_picked_project(&mut self, folder: PathBuf) {
         let Some(from) = self.link.key else {
             return;
