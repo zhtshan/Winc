@@ -300,7 +300,7 @@ jobs:
     secrets: inherit
 
   publish:
-    name: Assemble draft release
+    name: Publish release
     needs: [prepare, server-assets, macos-arm64, macos-x64, linux-x64, linux-arm64, windows-x64, windows-arm64]
     if: needs.prepare.outputs.release-tag != ''
     runs-on: ubuntu-24.04
@@ -325,8 +325,8 @@ jobs:
           pattern: release-assets-*
           path: release-assets
           merge-multiple: true
-      # One writer creates the draft (or publishes a nightly prerelease) and SHA256SUMS only after
-      # all six targets pass verification. Publishing stable/beta drafts remains a human step.
+      # One writer creates the release and SHA256SUMS only after all six targets pass verification,
+      # then publishes it once every asset is uploaded.
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -335,9 +335,9 @@ jobs:
           SOURCE_SHA: ${{ needs.prepare.outputs.source-sha }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
         run: |
-          args=(--tag "$RELEASE_TAG" --sha "$SOURCE_SHA" --dir release-assets)
+          args=(--tag "$RELEASE_TAG" --sha "$SOURCE_SHA" --dir release-assets --publish)
           if [[ "$CHANNEL" == nightly ]]; then
-            args+=(--publish --keep-nightly 14)
+            args+=(--keep-nightly 14)
           fi
           node release/common/publish.mjs "${args[@]}"
       - name: Notify Winc.si for nightly release

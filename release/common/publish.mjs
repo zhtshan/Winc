@@ -1,4 +1,5 @@
-// Assemble all verified targets, write SHA256SUMS, then upload once into one draft release.
+// Assemble all verified targets, write SHA256SUMS, then upload once into one draft release,
+// which --publish makes public after every asset is uploaded.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, createReadStream, readdirSync, writeFileSync } from "node:fs";
@@ -133,8 +134,8 @@ async function main() {
   const directory = value("--dir");
   const version = workspaceVersion(process.cwd());
   const channel = channelOf(version);
-  if ((publish || keepNightly > 0) && channel !== "nightly") {
-    throw new Error("--publish and --keep-nightly are allowed only for nightly releases");
+  if (keepNightly > 0 && channel !== "nightly") {
+    throw new Error("--keep-nightly is allowed only for nightly releases");
   }
   const changes = releaseChanges(version, process.cwd());
   const files = await assembleRelease({ version, tag, directory });
@@ -166,7 +167,8 @@ async function main() {
   gh(["release", "upload", tag, ...files.map((name) => join(directory, name)), "--repo", repository, "--clobber"]);
   if (publish) {
     release = JSON.parse(gh(["api", "--method", "PATCH", `repos/${repository}/releases/${release.id}`, "--input", "-"], JSON.stringify({
-      draft: false, prerelease: true, make_latest: "false",
+      // Only a stable release becomes "latest", which its update channel downloads from.
+      draft: false, prerelease: channel !== "stable", make_latest: String(channel === "stable"),
     })));
   }
   if (keepNightly > 0) {
@@ -182,9 +184,9 @@ async function main() {
       }
     }
   }
-  console.log(`${publish ? "Nightly prerelease published" : "Draft release ready"}: ${release.html_url}`);
+  console.log(`${publish ? "Release published" : "Draft release ready"}: ${release.html_url}`);
   if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${publish ? "Nightly prerelease" : "Draft release"}: ${release.html_url}\n\nBuilt from ${sha}; uploaded ${files.length} files.\n`);
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${publish ? "Published release" : "Draft release"}: ${release.html_url}\n\nBuilt from ${sha}; uploaded ${files.length} files.\n`);
   }
 }
 

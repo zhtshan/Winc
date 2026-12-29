@@ -1,9 +1,8 @@
 # Releasing winc
 
 Every merge into `main` is a release. It creates the annotated tag `v<version>`, explicitly
-dispatches the Release workflow on that tag, builds six native targets, and assembles one
-**draft** GitHub Release. A maintainer reviews and publishes the draft. No platform job uploads
-directly to a Release.
+dispatches the Release workflow on that tag, builds six native targets, and publishes one GitHub
+Release after every asset is uploaded. No platform job uploads directly to a Release.
 
 Raise the version on `dev` before opening the pull request into `main`: its "Release version" check
 fails while the version is already tagged, and a push to `main` with such a version fails instead
@@ -15,7 +14,7 @@ of releasing it again. To retry a failed build, rerun the Release workflow on th
 | --- | --- |
 | `.github/workflows/release-tag.yml` | Tags each merge into `main` and starts the Release workflow |
 | `.github/workflows/nightly.yml` | Daily automated nightly tag from `dev` (04:00 UTC+8) when new commits exist |
-| `.github/workflows/release.yml` | Entry point: prepare, the six platform builds, and the draft (or nightly prerelease) |
+| `.github/workflows/release.yml` | Entry point: prepare, the six platform builds, and the published release |
 | `.github/workflows/release-arch-repo.yml` | Stages the signed Arch repository after a stable release is published |
 | `.github/workflows/release-{prepare,macos,linux,windows}.yml` | Reusable jobs called by `release.yml` |
 | `.github/actions/build-setup/` | Shared source check and toolchain setup; pins the release Rust version |
@@ -28,7 +27,7 @@ of releasing it again. To retry a failed build, rerun the Release workflow on th
 ## Release notes
 
 Before tagging, write the changes in `release/notes/<version>.md`: Simplified Chinese first, then
-English inside `<details>`. The file goes above the download table of the draft release. A tagged
+English inside `<details>`. The file goes above the download table of the release. A tagged
 build without it fails, except nightly builds.
 
 ## Version and source
@@ -227,5 +226,5 @@ signatures and exercises NSIS/MSI installation and the update launcher using pat
 
 The single publication job requires all six verified target artifacts. It refuses missing,
 duplicate or unexpected assets, multiple drafts for the tag, and replacing an already published
-Release. Retrying a draft replaces the same expected asset names. Publishing remains a manual
-action after reviewing the draft, release notes and checksums.
+Release. Retrying a draft replaces the same expected asset names.
+The release is published only after every asset is uploaded; a failed run leaves a draft.

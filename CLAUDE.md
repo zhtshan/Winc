@@ -129,7 +129,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
    gh workflow run release.yml -R zhtshan/Winc --ref refs/tags/v<版本号>
    ```
 
-5. 构建生成草稿 Release，在 GitHub 页面发布后，已安装的应用才能检查到更新。
+5. 构建全部通过后自动公开发布 Release，已安装的应用随即能检查到更新。
 
 更新地址由 `release/common/config.mjs` 的 `channelBase` 决定。流程细节见 `release/README.md`，其中
 关于合并到 `main` 触发发布的部分是上游的流程。

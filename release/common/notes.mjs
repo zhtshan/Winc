@@ -1,5 +1,5 @@
 // The changes of a release, written by hand in release/notes/<version>.md. They go above the
-// download table of the draft release. Every release needs the file, except nightly builds, which
+// download table of the release. Every release needs the file, except nightly builds, which
 // are tagged automatically.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
