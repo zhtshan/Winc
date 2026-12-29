@@ -89,6 +89,8 @@ pub enum Hover {
     /// 标签序号，以及是否悬停在该标签的关闭按钮上。
     Tab(usize, bool),
     Splitter,
+    /// 项目列表栏的右缘（拖动可调整宽度）。
+    ProjectSplitter,
     /// 编辑区和终端面板之间的间距（拖动可调整面板大小）。
     TerminalDivider(terminal::Dock),
     /// 编辑区和插件面板之间的间距（拖动可调整面板宽度）。

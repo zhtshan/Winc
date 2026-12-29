@@ -29,6 +29,7 @@ impl State {
             self.collapse_project(path, true);
         }
         self.projects_hidden = root.get("projectsHidden").and_then(Json::as_bool) == Some(true);
+        self.projects_width = super::widths::read(root, "projectsWidth");
     }
 
     /// 写入项目列表栏的状态；默认值省略。
@@ -36,6 +37,7 @@ impl State {
         if self.projects_hidden {
             fields.push(("projectsHidden", Json::Bool(true)));
         }
+        fields.extend(super::widths::json("projectsWidth", self.projects_width));
         if !self.collapsed_projects.is_empty() {
             let path = |p: &PathBuf| Json::String(p.to_string_lossy().into_owned());
             let list = self.collapsed_projects.iter().map(path).collect();

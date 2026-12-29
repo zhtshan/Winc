@@ -258,6 +258,7 @@ cmd-preview-selected = 打开（焦点保留在文件树）
 cmd-find-in-folder = 在目录中查找…
 cmd-collapse-all-folders = 折叠所有目录
 cmd-toggle-sidebar = 显示或隐藏侧栏
+cmd-toggle-project-list = 显示或隐藏项目列表
 cmd-focus-sidebar = 聚焦到侧栏
 cmd-show-files = 显示或隐藏文件
 cmd-show-outline = 显示或隐藏大纲

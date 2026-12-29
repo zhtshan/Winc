@@ -24,11 +24,11 @@ fn duplicate_parents(app: &App) -> Vec<Option<Parent>> {
         .collect()
 }
 
-/// 绘制项目列表栏：卡片里每个项目一行，其下是它的终端；当前项目高亮。指针所在的项目行和
-/// 标题行右端是「添加项目」按钮。当前项目行右端显示「+」「…」两个按钮，项目名后显示展开、收起箭头；已收起的项目一直显示
-/// 箭头，其中有程序运行时箭头前另有转动的圆弧。终端行有程序运行时图标换成转动的圆弧，
-/// Claude Code 空闲时换成它的星芒图标，悬停时右端显示「×」。同名的项目在名称后淡色显示区分它们的
-/// 上级目录，放不下的文字截短。
+/// 绘制项目列表栏：卡片里每个项目一行，其下是它的终端；当前项目高亮。标题行右端是「添加项目」
+/// 按钮。当前项目行和指针所在的项目行右端显示「+」「…」两个按钮。项目名后一直显示展开、收起
+/// 箭头；已收起的项目中有程序运行时，箭头前另有转动的圆弧。终端行有程序运行时图标换成转动的
+/// 圆弧，Claude Code 空闲时换成它的星芒图标，悬停时右端显示「×」。同名的项目在名称后淡色显示
+/// 区分它们的上级目录，放不下的文字截短。
 pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
     let l = &app.layout;
     let card = l.projects;
@@ -112,10 +112,7 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                 let color = if on { p.text } else { p.text_muted };
                 let collapsed = app.project_collapsed(folder);
                 let spins = collapsed && app.project_busy(folder);
-                let toggled = on || hovered || collapsed;
-                if toggled {
-                    right -= winc_layout::PROJECT_TOGGLE;
-                }
+                right -= winc_layout::PROJECT_TOGGLE;
                 if spins {
                     right -= SPINNER;
                 }
@@ -141,18 +138,16 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                     crate::icons::spinner(frame, center, 5.0, turn, p.accent, body);
                     x += SPINNER;
                 }
-                if toggled {
-                    let toggle = winc_layout::project_toggle(row, x);
-                    let direction = match collapsed {
-                        true => crate::icons::Direction::Right,
-                        false => crate::icons::Direction::Down,
-                    };
-                    let over = app.pointer.hover == Hover::ProjectToggle(at);
-                    let color = if over { p.text } else { p.text_muted };
-                    let center = (toggle.x + toggle.w / 2.0, toggle.y + toggle.h / 2.0);
-                    crate::icons::chevron(frame, center, 6.5, direction, color, body);
-                    toggles.push((at, toggle));
-                }
+                let toggle = winc_layout::project_toggle(row, x);
+                let direction = match collapsed {
+                    true => crate::icons::Direction::Right,
+                    false => crate::icons::Direction::Down,
+                };
+                let over = app.pointer.hover == Hover::ProjectToggle(at);
+                let color = if over { p.text } else { p.text_muted };
+                let center = (toggle.x + toggle.w / 2.0, toggle.y + toggle.h / 2.0);
+                crate::icons::chevron(frame, center, 6.5, direction, color, body);
+                toggles.push((at, toggle));
             }
             ProjectRow::Terminal(folder, terminal) => {
                 draw_button(frame, p, row, body, hovered, false);

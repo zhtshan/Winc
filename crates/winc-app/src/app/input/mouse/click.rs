@@ -417,7 +417,7 @@ impl App {
                 | Target::ProjectToggle(at)
                 | Target::ProjectMore(at)
                 | Target::ProjectClose(at) => Some(at),
-                Target::ProjectList | Target::ProjectNew => None,
+                Target::ProjectList | Target::ProjectNew | Target::ProjectSplitter => None,
                 _ => Some(usize::MAX),
             };
             if at != Some(usize::MAX) {
@@ -696,6 +696,15 @@ impl App {
                 self.click_field(x, y);
             }
             Target::Search => self.click_search(x, y),
+            Target::ProjectSplitter if self.click_count(x, y) == 2 => {
+                self.reset_project_list_width();
+            }
+            Target::ProjectSplitter => {
+                self.pointer.drag = Drag::ProjectSplitter {
+                    start_x: x,
+                    start_width: self.project_list_width(),
+                };
+            }
             // 双击分隔条恢复默认宽度。
             Target::Splitter if self.click_count(x, y) == 2 => {
                 self.panels.sidebar.width = DEFAULT_PANEL_WIDTH;

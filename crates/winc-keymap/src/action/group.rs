@@ -233,6 +233,7 @@ impl Action {
             | FindInFolder
             | CollapseAllFolders => Group::Tree,
             ToggleSidebar
+            | ToggleProjectList
             | FocusSidebar
             | ShowFiles
             | ShowOutline

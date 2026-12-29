@@ -234,6 +234,7 @@ impl App {
                 | Target::MarkdownHandle(_)
                 | Target::Minimap
                 | Target::Splitter
+                | Target::ProjectSplitter
                 | Target::TerminalDivider(_)
                 | Target::PluginPanelDivider
                 | Target::GitPanel(crate::app::git::panel::PanelHit::Divider)
@@ -333,6 +334,7 @@ impl App {
                 .button_at(x, y)
                 .map_or(Hover::None, Hover::Search),
             Target::Splitter => Hover::Splitter,
+            Target::ProjectSplitter => Hover::ProjectSplitter,
             Target::TreeTool(tool) => Hover::TreeTool(tool),
             Target::ProjectName => Hover::ProjectName,
             Target::Project(at) => Hover::Project(at),
@@ -655,6 +657,9 @@ impl App {
             return target;
         }
         // 项目列表栏先于侧栏判断：侧栏收起的动画中其内容滑到这一列下面。顶栏一行仍拖动窗口。
+        if winc_layout::project_splitter(l.projects).contains(x, y) {
+            return Target::ProjectSplitter;
+        }
         if l.projects.contains(x, y) && y >= TOP_BAR_END {
             return self.project_target(x, y);
         }
@@ -1416,6 +1421,8 @@ pub(in crate::app) enum Target {
     TreeFilter,
     Search,
     Splitter,
+    /// 项目列表栏的右缘（拖动可调整宽度）。
+    ProjectSplitter,
     TreeTool(winc_layout::TreeTool),
     ProjectName,
     /// 项目列表栏中的一行，参数为行号。

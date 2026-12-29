@@ -284,6 +284,10 @@ impl App {
                     self.set_sidebar(true);
                 }
             }
+            Drag::ProjectSplitter {
+                start_x,
+                start_width,
+            } => self.drag_project_list(start_width + x - start_x),
             Drag::OutlineDivider { start, size } => self.drag_outline_divider(start, size, y),
             Drag::SectionDivider { index, start, size } => {
                 self.drag_section_divider(index, (start, size), y);

@@ -273,6 +273,7 @@ impl Action {
             FindInFolder => t!("cmd-find-in-folder"),
             CollapseAllFolders => t!("cmd-collapse-all-folders"),
             ToggleSidebar => t!("cmd-toggle-sidebar"),
+            ToggleProjectList => t!("cmd-toggle-project-list"),
             FocusSidebar => t!("cmd-focus-sidebar"),
             ShowFiles => t!("cmd-show-files"),
             ShowOutline => t!("cmd-show-outline"),

@@ -687,6 +687,11 @@ enum Drag {
         start_x: f32,
         start_width: f32,
     },
+    /// 拖动项目列表栏的右缘调整宽度。
+    ProjectSplitter {
+        start_x: f32,
+        start_width: f32,
+    },
     /// 在日志详情中拖选文字（`App::drag_log_text`）。
     LogText,
     /// 在十六进制视图中拖选字节（`App::drag_hex`）。

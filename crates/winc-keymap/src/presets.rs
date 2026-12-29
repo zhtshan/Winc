@@ -198,6 +198,12 @@ pub(super) const COMMON: &[PresetRow] = &[
     row(FoldOutput, Terminal, &["alt+cmd+["], &[]),
     row(UnfoldOutput, Terminal, &["alt+cmd+]"], &[]),
     row(RecordKeys, KeysPage, &["alt+cmd+k"], &["alt+k"]),
+    row(
+        ToggleProjectList,
+        Everywhere,
+        &["alt+cmd+p"],
+        &["ctrl+alt+p"],
+    ),
     // 鼠标侧面的后退、前进键；与键盘上的键同一范围，在「快捷键」页中列在同一行。
     row(GoBack, Global, &["mouse_back"], &["mouse_back"]),
     row(GoForward, Global, &["mouse_forward"], &["mouse_forward"]),

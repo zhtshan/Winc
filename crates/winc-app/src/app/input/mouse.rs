@@ -147,6 +147,7 @@ impl App {
         let was_divider = matches!(
             self.pointer.drag,
             Drag::Splitter { .. }
+                | Drag::ProjectSplitter { .. }
                 | Drag::TerminalDivider { .. }
                 | Drag::PluginPanelDivider { .. }
                 | Drag::GitPanelDivider { .. }

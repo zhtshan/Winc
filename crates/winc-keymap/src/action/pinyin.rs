@@ -288,6 +288,7 @@ impl Action {
             FindInFolder => "zaimuluzhongchazhao zmlzcz",
             CollapseAllFolders => "zhediesuoyoumulu zdsyml",
             ToggleSidebar => "xianshihuoyincangcelan xshyccl",
+            ToggleProjectList => "xianshihuoyincangxiangmuliebiao xshycxmlb",
             FocusSidebar => "jujiaodaocelan jjdcl",
             ShowFiles => "xianshihuoyincangwenjian xshycwj",
             ShowOutline => "xianshihuoyincangdagang xshycdg",

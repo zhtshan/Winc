@@ -202,10 +202,11 @@ impl App {
             CursorIcon::Default
         } else if matches!(
             self.pointer.drag,
-            Drag::ImageResize | Drag::MarkdownTocDivider { .. }
+            Drag::ImageResize | Drag::MarkdownTocDivider { .. } | Drag::ProjectSplitter { .. }
         ) || matches!(
             self.pointer.hover,
             Hover::ImageHandle
+                | Hover::ProjectSplitter
                 | Hover::MarkdownToc(crate::app::preview::markdown::TocTarget::Divider)
         ) {
             CursorIcon::ColResize

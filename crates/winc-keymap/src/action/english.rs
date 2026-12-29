@@ -259,6 +259,7 @@ impl Action {
             FindInFolder => "Find in Folder",
             CollapseAllFolders => "Collapse All Folders",
             ToggleSidebar => "Toggle Sidebar",
+            ToggleProjectList => "Toggle Project List",
             FocusSidebar => "Focus Sidebar",
             ShowFiles => "Show Explorer",
             ShowOutline => "Show or Hide Outline",

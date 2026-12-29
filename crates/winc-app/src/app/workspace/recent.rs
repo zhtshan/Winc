@@ -144,6 +144,8 @@ pub enum RecentChange {
     CollapseProject(PathBuf, bool),
     /// 隐藏（`.0` 为真）或显示项目列表栏。
     HideProjects(bool),
+    /// 项目列表栏的宽度（整数逻辑像素），`None` 为默认宽度。
+    ProjectListWidth(Option<u16>),
 }
 
 impl RecentChange {
@@ -152,6 +154,7 @@ impl RecentChange {
             Self::Clear(keep) => state.clear_recent(keep),
             Self::CollapseProject(folder, on) => state.collapse_project(folder, *on),
             Self::HideProjects(hidden) => state.projects_hidden = *hidden,
+            Self::ProjectListWidth(width) => state.projects_width = width.map(f32::from),
             Self::Folder(path) => state.remove_recent_folder(path),
             Self::File(path) => state.forget_file(path),
             Self::Missing { folders, files } => state.remove_missing_recents(folders, files),
@@ -259,7 +262,10 @@ impl App {
         change.apply(&mut self.state);
         self.refresh_recent_view();
         self.reload_state();
-        if matches!(change, RecentChange::HideProjects(_)) {
+        if matches!(
+            change,
+            RecentChange::HideProjects(_) | RecentChange::ProjectListWidth(_)
+        ) {
             self.relayout();
             self.request_redraw();
         }
@@ -276,7 +282,8 @@ impl App {
             | RecentChange::Alias(..)
             | RecentChange::Pin(..)
             | RecentChange::CollapseProject(..)
-            | RecentChange::HideProjects(_) => {}
+            | RecentChange::HideProjects(_)
+            | RecentChange::ProjectListWidth(_) => {}
         }
     }
 

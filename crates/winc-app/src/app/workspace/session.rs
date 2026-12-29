@@ -1053,9 +1053,10 @@ impl App {
         let system_changed = system_recents_changed(&self.state, &state);
         let plugins_changed = self.plugins_wanted() && self.state.plugin_approvals_changed(&state);
         let changelists_changed = self.state.changelists != state.changelists;
-        let list_toggled = state.projects_hidden != self.state.projects_hidden;
+        let list_changed = state.projects_hidden != self.state.projects_hidden
+            || state.projects_width != self.state.projects_width;
         self.adopt_state(state);
-        if list_toggled {
+        if list_changed {
             self.relayout();
             self.request_redraw();
         }

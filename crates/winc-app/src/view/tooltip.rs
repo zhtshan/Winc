@@ -246,7 +246,10 @@ fn button_tip(app: &App) -> Option<(Rect, String)> {
         ),
         Hover::ProjectsToggle => (
             app.layout.projects_toggle,
-            t!("workspace-tip-toggle-projects").to_owned(),
+            winc_layout::with_key(
+                t!("workspace-tip-toggle-projects"),
+                Some(Action::ToggleProjectList),
+            ),
         ),
         Hover::Project(at) => app.project_path_tip(at)?,
         Hover::ProjectNew => (

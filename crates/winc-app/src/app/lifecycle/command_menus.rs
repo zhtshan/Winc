@@ -74,6 +74,7 @@ const MENUS: [(CommandMenuKind, &[Option<Action>]); 5] = {
                 Some(ShowCommands),
                 None,
                 Some(ToggleSidebar),
+                Some(ToggleProjectList),
                 Some(ShowFiles),
                 Some(ShowOutline),
                 Some(ToggleTerminal),

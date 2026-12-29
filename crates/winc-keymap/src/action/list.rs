@@ -260,6 +260,7 @@ pub const ACTIONS: &[Action] = {
         FindInFolder,
         CollapseAllFolders,
         ToggleSidebar,
+        ToggleProjectList,
         FocusSidebar,
         ShowFiles,
         ShowOutline,

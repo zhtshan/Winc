@@ -58,6 +58,7 @@ impl App {
     pub(in crate::app) fn remember_dragged_size(&mut self) {
         match self.pointer.drag {
             Drag::Splitter { .. } => self.remember_panel_width(),
+            Drag::ProjectSplitter { .. } => self.remember_project_list_width(),
             Drag::PluginPanelDivider { .. } => self.remember_plugin_panel_width(),
             Drag::MarkdownTocDivider { .. } => self.remember_markdown_toc_width(),
             Drag::SectionDivider { .. } => self.remember_section_heights(),

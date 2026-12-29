@@ -164,6 +164,7 @@ fn terminal_reserved(action: Action) -> bool {
         Action::ToggleTerminal
             | Action::ToggleTerminalPanel
             | Action::ToggleOtherTerminalPanel
+            | Action::ToggleProjectList
             | Action::MoveTerminalToOtherDock
             | Action::NewTerminal
             | Action::NewEditorTerminal

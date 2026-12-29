@@ -356,6 +356,8 @@ pub enum Action {
     CollapseAllFolders,
 
     ToggleSidebar,
+    /// 显示或隐藏项目列表栏。
+    ToggleProjectList,
     FocusSidebar,
     ShowFiles,
     ShowOutline,

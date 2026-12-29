@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use winc_layout::PROJECT_LIST_WIDTH;
+use winc_layout::{PROJECT_LIST_MAX_WIDTH, PROJECT_LIST_MIN_WIDTH, PROJECT_LIST_WIDTH};
 
 use super::*;
 use crate::app::input::context_menu::{MenuEntry, MenuTarget, menu_below};
@@ -46,8 +46,9 @@ impl App {
     /// 项目列表栏一列的宽度（逻辑像素），不显示时为 0。
     pub(crate) fn project_list_width(&self) -> f32 {
         let shown = self.offers_project_list() && !self.state.projects_hidden;
+        let width = self.state.projects_width.unwrap_or(PROJECT_LIST_WIDTH);
         match shown {
-            true => PROJECT_LIST_WIDTH,
+            true => width.clamp(PROJECT_LIST_MIN_WIDTH, PROJECT_LIST_MAX_WIDTH),
             false => 0.0,
         }
     }
@@ -79,8 +80,36 @@ impl App {
 
     /// 显示或隐藏项目列表栏。
     pub(crate) fn toggle_project_list(&mut self) {
+        if !self.offers_project_list() {
+            return;
+        }
         let hidden = !self.state.projects_hidden;
         self.change_recent(super::recent::RecentChange::HideProjects(hidden));
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 拖动中把列表栏宽度设为 `width`，并给窗口其余部分留出空间。松开时由
+    /// [`Self::remember_project_list_width`] 记录。
+    pub(in crate::app) fn drag_project_list(&mut self, width: f32) {
+        let room = self.layout.window.w - 320.0;
+        let most = room.clamp(PROJECT_LIST_MIN_WIDTH, PROJECT_LIST_MAX_WIDTH);
+        let width = width.clamp(PROJECT_LIST_MIN_WIDTH, most).round();
+        self.state.projects_width = Some(width);
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 把列表栏宽度记进状态文件，并同步到其他项目和窗口。
+    pub(in crate::app) fn remember_project_list_width(&mut self) {
+        let width = self.state.projects_width.map(|width| width as u16);
+        self.change_recent(super::recent::RecentChange::ProjectListWidth(width));
+    }
+
+    /// 恢复列表栏的默认宽度。
+    pub(in crate::app) fn reset_project_list_width(&mut self) {
+        self.state.projects_width = None;
+        self.remember_project_list_width();
         self.relayout();
         self.request_redraw();
     }
@@ -216,9 +245,10 @@ impl App {
         let toggle =
             (self.link.project_toggles.iter()).any(|&(row, rect)| row == at && rect.contains(x, y));
         match self.project_rows().nth(at) {
-            Some(ProjectRow::Project(_)) if toggle => Target::ProjectToggle(at),
+            // 两个按钮先于箭头判断：未悬停时长名称的箭头排在按钮的位置上，悬停后按钮显示在此处。
             Some(ProjectRow::Project(_)) if plus.contains(x, y) => Target::ProjectAdd(at),
             Some(ProjectRow::Project(_)) if more.contains(x, y) => Target::ProjectMore(at),
+            Some(ProjectRow::Project(_)) if toggle => Target::ProjectToggle(at),
             // 终端行的「×」与项目行的「…」位置相同。
             Some(ProjectRow::Terminal(..)) if more.contains(x, y) => Target::ProjectClose(at),
             _ => Target::Project(at),
