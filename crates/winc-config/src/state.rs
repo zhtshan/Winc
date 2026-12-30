@@ -125,6 +125,8 @@ pub struct State {
     pub projects_hidden: bool,
     /// 用户拖动设定的项目列表栏宽度，未调整过时为 `None`。
     pub projects_width: Option<f32>,
+    /// 各系统窗口中并列的项目，按项目列表中的顺序；只有一个项目的窗口不记。
+    pub window_projects: Vec<Vec<PathBuf>>,
     /// 最近列表的附加状态。
     recent_details: recent::RecentDetails,
     /// 各文件上次的位置，最近用到的在前，每个文件一条，最多 [`MAX_PLACES`] 条；所有窗口共用，

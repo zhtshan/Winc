@@ -279,6 +279,9 @@ struct Slot {
     shown: bool,
     /// 是否持有过系统窗口；第一次取得时补做建窗口后的初始化。
     adopted: bool,
+    /// 重启后恢复到列表中、目录还没有打开的项目；第一次切到它时打开，打开后清掉。远端项目
+    /// 在连接完成前一直保留。
+    deferred: Option<projects::Deferred>,
 }
 
 /// 整个应用：所有窗口，和当前是哪个（最近获得焦点或按下鼠标的）。
@@ -316,6 +319,10 @@ pub struct Winc {
     dragged_over: Option<WindowKey>,
     /// 运行期间上一次记入状态文件的窗口目录与无目录窗口现场（见 [`Winc::record_windows`]）。
     recorded_windows: Option<quit::RecordedWindows>,
+    /// 上次退出时各系统窗口并列的项目，其中显示的项目打开后补回其余项目。
+    restoring_projects: Vec<Vec<PathBuf>>,
+    /// 上一次记入状态文件的各系统窗口的项目。
+    recorded_projects: Vec<Vec<PathBuf>>,
 }
 
 impl Winc {
@@ -345,6 +352,8 @@ impl Winc {
             launches: None,
             dragged_over: None,
             recorded_windows: None,
+            restoring_projects: Vec::new(),
+            recorded_projects: Vec::new(),
         }
     }
 
@@ -456,6 +465,7 @@ impl Winc {
             group: key,
             shown: true,
             adopted: true,
+            deferred: None,
         });
         self.refresh_shared();
     }
@@ -528,6 +538,8 @@ impl Winc {
         self.deliver_lsp();
         self.sync_config();
         self.settle_projects();
+        self.restore_background_projects();
+        self.forward_alerts();
         self.drop_closed();
         for slot in &mut self.windows {
             slot.app.finish_waiting();
@@ -738,12 +750,7 @@ impl Winc {
             let fresh = windows().map(|(key, window)| (key, Arc::downgrade(window)));
             *self.shared.windows.borrow_mut() = fresh.collect();
         }
-        let roots = || {
-            self.windows.iter().filter_map(|slot| {
-                let root = slot.app.editor.root()?;
-                Some((slot.key, root))
-            })
-        };
+        let roots = || (self.windows.iter()).filter_map(|slot| Some((slot.key, slot.root()?)));
         let same = {
             let known = self.shared.roots.borrow();
             known.len() == roots().count()
@@ -994,7 +1001,8 @@ impl Winc {
     fn recent_local(&self, keep: impl Fn(&App) -> bool) -> Option<WindowKey> {
         let active = self.active_key();
         let local = (self.windows.iter()).filter(|slot| {
-            !slot.app.is_settings_window() && !slot.app.is_remote_window() && keep(&slot.app)
+            let usable = !slot.app.is_settings_window() && !slot.app.is_remote_window();
+            usable && slot.deferred.is_none() && keep(&slot.app)
         });
         let recent = local.max_by_key(|slot| (Some(slot.key) == active, slot.active_at));
         recent.map(|slot| slot.key)
@@ -1005,7 +1013,8 @@ impl Winc {
     fn blank_window(&self) -> Option<WindowKey> {
         let active = self.active_key();
         let blank = |slot: &&Slot| {
-            !slot.app.is_settings_window() && !slot.app.is_remote_window() && slot.app.is_blank()
+            let usable = !slot.app.is_settings_window() && !slot.app.is_remote_window();
+            usable && slot.deferred.is_none() && slot.app.is_blank()
         };
         let blanks = self.windows.iter().filter(blank);
         blanks

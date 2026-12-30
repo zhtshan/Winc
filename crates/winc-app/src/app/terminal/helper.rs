@@ -1050,7 +1050,8 @@ impl App {
                 }
                 // 只接受正在看的标签写剪贴板：看不见的标签里的输出不能在用户不知情时改写它。
                 Event::Clipboard(text) => {
-                    if t.group_shown(t.group_at) && t.index_of(id) == Some(t.active) {
+                    let shown = t.group_shown(t.group_at) && t.index_of(id) == Some(t.active);
+                    if !self.link.background && shown {
                         self.set_clipboard(text, false);
                     }
                 }
@@ -1135,7 +1136,8 @@ impl App {
             }
             FromHelper::Disconnected { tab: id } => {
                 // 面板保存、在看别的标签时看不到标签栏上的说明：提示一声，标签上留红点。
-                let seen = t.group_shown(t.group_at) && t.index_of(id) == Some(t.active);
+                let shown = t.group_shown(t.group_at) && t.index_of(id) == Some(t.active);
+                let seen = !self.link.background && shown;
                 let mut instance = None;
                 if let Some(tab) = t.by_id(id) {
                     instance = Some(tab.instance);

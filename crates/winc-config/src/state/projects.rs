@@ -30,6 +30,14 @@ impl State {
         }
         self.projects_hidden = root.get("projectsHidden").and_then(Json::as_bool) == Some(true);
         self.projects_width = super::widths::read(root, "projectsWidth");
+        let groups = root.get("windowProjects").and_then(Json::as_array);
+        self.window_projects = (groups.into_iter().flatten())
+            .filter_map(|group| {
+                let paths = group.as_array()?.iter().filter_map(Json::as_str);
+                let paths = paths.filter(|path| !path.is_empty()).map(PathBuf::from);
+                Some(paths.collect::<Vec<_>>()).filter(|group| group.len() > 1)
+            })
+            .collect();
     }
 
     /// 写入项目列表栏的状态；默认值省略。
@@ -38,8 +46,13 @@ impl State {
             fields.push(("projectsHidden", Json::Bool(true)));
         }
         fields.extend(super::widths::json("projectsWidth", self.projects_width));
+        let path = |p: &PathBuf| Json::String(p.to_string_lossy().into_owned());
+        if !self.window_projects.is_empty() {
+            let group = |g: &Vec<PathBuf>| Json::Array(g.iter().map(path).collect());
+            let groups = self.window_projects.iter().map(group).collect();
+            fields.push(("windowProjects", Json::Array(groups)));
+        }
         if !self.collapsed_projects.is_empty() {
-            let path = |p: &PathBuf| Json::String(p.to_string_lossy().into_owned());
             let list = self.collapsed_projects.iter().map(path).collect();
             fields.push(("collapsedProjects", Json::Array(list)));
         }

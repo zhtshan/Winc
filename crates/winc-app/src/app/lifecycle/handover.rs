@@ -54,6 +54,8 @@ impl App {
 
         // 失去焦点时置上的现场待记录标记随窗口状态换给了 `to`，本项目的现场仍须记下。
         self.window.session_due = true;
+        self.link.background = true;
+        to.link.background = false;
 
         to.adopt_window(first);
     }
@@ -70,6 +72,7 @@ impl App {
 
     /// 为后台项目另建系统窗口之后：恢复绘制并按新窗口重新布局。
     pub(crate) fn show_moved_window(&mut self) {
+        self.link.background = false;
         self.set_occluded(false);
         self.relayout();
         self.clamp_scroll();

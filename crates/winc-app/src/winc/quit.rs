@@ -159,9 +159,13 @@ impl Winc {
     pub(super) fn record_exit(&mut self) {
         // 当前窗口最后记现场：下次启动打开的是它的目录（`State::last`）。
         let active = self.active_editor_key();
-        self.windows.sort_by_key(|slot| Some(slot.key) == active);
-        for slot in &mut self.windows {
-            slot.app.prepare_exit();
+        // 只对编号排序：`windows` 的先后是项目列表的顺序，随后还要记下。
+        let mut keys: Vec<WindowKey> = self.windows.iter().map(|slot| slot.key).collect();
+        keys.sort_by_key(|key| Some(*key) == active);
+        for key in keys {
+            if let Some(app) = self.by_key(key) {
+                app.prepare_exit();
+            }
         }
         // 各窗口提交的现场先写完：进程结束前文件里是全的，下面的写入也排在它们之后。
         winc_config::state_writer::flush();
@@ -224,6 +228,10 @@ impl Winc {
             })
             .filter_map(|slot| slot.app.session_key())
             .collect();
+        let groups = match reopen {
+            true => self.open_project_groups(),
+            false => Vec::new(),
+        };
         let settings_view = self
             .windows
             .iter()
@@ -231,6 +239,7 @@ impl Winc {
             .map(|slot| slot.app.settings_view_snapshot());
         let (_, result) = State::update(&path, &State::default(), |state| {
             state.others = others;
+            state.window_projects = groups;
             state.standalone = standalone;
             if let Some(view) = settings_view {
                 state.settings_view = Some(view);
@@ -239,6 +248,27 @@ impl Winc {
         if let Err(e) = result {
             eprintln!("winc: 无法记下开着的窗口：{e}");
         }
+    }
+
+    /// 各系统窗口并列的项目或其顺序变了时写入状态文件。
+    fn record_projects(&mut self) {
+        let active = self.active_editor_key();
+        let reopen = (self.windows.iter())
+            .find(|slot| Some(slot.key) == active)
+            .is_none_or(|slot| slot.app.config.restore_folder != Some(false));
+        let groups = match reopen {
+            true => self.open_project_groups(),
+            false => Vec::new(),
+        };
+        if groups == self.recorded_projects {
+            return;
+        }
+        let Some(app) = active.and_then(|key| self.by_key(key)) else {
+            return;
+        };
+        let stored = groups.clone();
+        app.update_state(move |state| state.window_projects = stored);
+        self.recorded_projects = groups;
     }
 
     /// 运行期间记下开着的窗口：各窗口的目录或当前窗口变了时写入状态文件，进程被结束或关机后
@@ -253,6 +283,7 @@ impl Winc {
         if stored.is_none() || self.quitting.is_some() || self.left_screen {
             return;
         }
+        self.record_projects();
         let mut left = false;
         for slot in &mut self.windows {
             if std::mem::take(&mut slot.app.window.session_due) {

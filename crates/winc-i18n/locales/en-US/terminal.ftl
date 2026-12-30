@@ -148,3 +148,4 @@ terminal-split-group = { $count ->
    *[other] { $count } terminals
 }
 terminal-git-editor-new-only = Open terminals keep their previous git editor
+terminal-project-notice = { $project }: { $message }

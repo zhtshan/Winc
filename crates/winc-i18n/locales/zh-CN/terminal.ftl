@@ -126,3 +126,4 @@ terminal-run-file-unsupported = 无法在终端中运行「{ $name }」：不支
 terminal-run-menu-running = 运行中 · { $command }
 terminal-split-group = { $count } 个终端
 terminal-git-editor-new-only = 已打开的终端仍使用原来的 git 编辑器
+terminal-project-notice = { $project }：{ $message }

@@ -7,7 +7,7 @@ use winc_layout::{PROJECT_LIST_MAX_WIDTH, PROJECT_LIST_MIN_WIDTH, PROJECT_LIST_W
 use super::*;
 use crate::app::input::context_menu::{MenuEntry, MenuTarget, menu_below};
 use crate::app::input::mouse::target::Target;
-use crate::app::terminal::TermActivity;
+use crate::app::terminal::{TabMark, TermActivity};
 use crate::winc::ProjectRequest;
 
 /// 一个已建立的项目中要列在项目列表里的内容，由应用层提供。
@@ -28,6 +28,8 @@ pub(crate) struct ProjectTerminal {
     pub name: String,
     /// 运行状态。
     pub activity: TermActivity,
+    /// 需要用户留意的状态（等待处理、失败、完成未看）。
+    pub mark: Option<TabMark>,
 }
 
 /// 列表中运行状态图标两帧的间隔。长时间运行的程序会持续重绘，间隔取得比动画帧长。
@@ -156,6 +158,12 @@ impl App {
                 .iter()
                 .any(|t| t.activity == TermActivity::Running)
         })
+    }
+
+    /// 项目 `folder` 的各终端中最需要用户留意的状态。
+    pub(crate) fn project_mark(&self, folder: &Path) -> Option<TabMark> {
+        let view = self.link.projects.iter().find(|v| v.folder == folder)?;
+        view.terminals.iter().filter_map(|t| t.mark).min()
     }
 
     /// 点击第 `at` 行的箭头：收起或展开该项目的终端行。

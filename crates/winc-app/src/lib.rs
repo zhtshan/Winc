@@ -339,6 +339,16 @@ pub fn run() {
         )
     };
     let silent = bench.silent();
+    // 上次各窗口并列的项目：只在本次恢复到的目录所在的组里补回。
+    let reopens = config.restore_folder != Some(false) && !args.one_off();
+    let window_projects = match reopens {
+        true => state.window_projects.clone(),
+        false => Vec::new(),
+    };
+    let restored_projects: Vec<PathBuf> = (editor.root().map(Path::to_path_buf).into_iter())
+        .chain(state.last.clone().filter(|_| args.targets.is_empty()))
+        .chain((state.others.iter().filter(|_| args.targets.is_empty())).cloned())
+        .collect();
     // 上次退出时其他窗口开着的目录：没有命令行目标时与恢复上次的现场一样全部打开，各占一个窗口。
     let others = if args.targets.is_empty() && !args.one_off() {
         state.others.clone()
@@ -523,6 +533,7 @@ pub fn run() {
 
     winc.add(key, app);
     winc.restore_windows(&others);
+    winc.restore_projects(window_projects, &restored_projects);
     // 指定了 `--new-instance` 的进程不接收之后启动的 winc 交来的目录和文件，这些仍交给原来
     // 运行着的 winc。
     winc.listen_for_launches(!args.new_instance, app_lock);

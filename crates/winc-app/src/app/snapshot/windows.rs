@@ -615,6 +615,60 @@ fn quitting_brings_a_busy_background_project_to_the_front() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
+/// 重启后其余项目按原来的顺序回到列表中，第一次点到时才打开。
+#[test]
+fn restored_projects_keep_their_order_and_open_when_first_shown() {
+    let (mut winc, first, a, b) = two_projects("windows-restore-projects");
+    let current = winc.app(first).session_path().unwrap().to_path_buf();
+    let saved = vec![current.clone(), b.clone()];
+    winc.restore_projects(vec![saved.clone()], std::slice::from_ref(&current));
+    winc.settle_for_test();
+
+    let second = winc.keys()[1];
+    let listed: Vec<_> = (winc.app(first).window_projects())
+        .map(Path::to_path_buf)
+        .collect();
+    assert_eq!(listed, saved);
+    assert!(winc.app(second).editor.root().is_none());
+    // 从别处打开同一目录时找到占位项目，不另开一份。
+    assert!(winc.app(first).focus_window_with(&b));
+    winc.settle_for_test();
+    // 退出时记下的顺序不随当前项目改变。
+    winc.record_exit_for_test();
+    assert_eq!(winc.project_groups_for_test(), [saved]);
+
+    click_project(&mut winc, first, 1);
+
+    assert_eq!(winc.app(second).editor.root(), Some(b.as_path()));
+    assert!(winc.app(second).frame.renderer.is_some());
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+/// 后台项目当前选中的终端发出通知：列表中记为未看，并转给正在显示的项目提示。
+#[cfg(unix)]
+#[test]
+fn an_alert_from_a_background_project_reaches_the_shown_one() {
+    let (mut winc, first, a, b) = two_projects("windows-background-alert");
+    super::terminal::show_terminal(winc.app(first), "");
+    open_project(&mut winc, first, &b);
+    let second = winc.keys()[1];
+
+    // 不在前台时提示留到回到窗口时显示，这里据此检查内容。
+    winc.app(second).window.focused = false;
+    let id = winc.app(first).terminal.tabs[0].id;
+    winc.app(first).terminal_alert(id, Some("构建完成".into()));
+    winc.settle_for_test();
+
+    let app = winc.app(second);
+    let folder = app.link.projects[0].folder.clone();
+    assert!(app.project_mark(&folder).is_some());
+    let notice = app.terminal.pending_notice.as_deref();
+    assert!(notice.is_some_and(|notice| notice.contains("构建完成")));
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
 /// 在项目列表中关闭后台项目里运行着程序的终端：先切到该项目确认，不直接关闭。
 #[cfg(unix)]
 #[test]

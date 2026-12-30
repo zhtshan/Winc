@@ -49,6 +49,47 @@ pub enum ProjectShift {
     Top,
 }
 
+/// 目录还没有打开的项目。
+#[derive(Debug, Clone)]
+pub(super) struct Deferred {
+    /// 目录或项目文件。
+    path: PathBuf,
+    /// 打开后作为窗口目录的那个目录。
+    root: PathBuf,
+}
+
+impl Deferred {
+    fn new(path: PathBuf) -> Self {
+        use crate::app::workspace::project::{is_project, project_folders};
+        // 远端项目文件不在界面线程上读取。
+        let local = !winc_backend::is_remote(&path) && is_project(&path);
+        let root = match local.then(|| project_folders(&path)) {
+            Some(Ok(project)) => project.root,
+            _ => path.clone(),
+        };
+        Deferred { path, root }
+    }
+}
+
+impl Slot {
+    /// 是否是还没有加载的占位项目。
+    fn is_placeholder(&self) -> bool {
+        self.deferred.is_some() && !self.adopted
+    }
+
+    /// 窗口的目录，含还没有打开的：按目录查找窗口时都要能找到。
+    pub(super) fn root(&self) -> Option<&Path> {
+        let pending = || self.deferred.as_ref().map(|d| d.root.as_path());
+        self.app.editor.root().or_else(pending)
+    }
+
+    /// 本项目的目录或项目文件，含尚未加载的；没有打开目录时为 `None`。
+    pub(super) fn project(&self) -> Option<&Path> {
+        let pending = || self.deferred.as_ref().map(|d| d.path.as_path());
+        self.app.session_path().or_else(pending)
+    }
+}
+
 impl Winc {
     /// 执行项目列表栏发起的操作，返回需要应用层另行办理的请求。
     pub(super) fn project_request(&mut self, request: ProjectRequest) -> Option<Request> {
@@ -74,6 +115,11 @@ impl Winc {
             ProjectRequest::Detach(from, folder) => {
                 let group = self.slot(from)?.group;
                 let key = self.project_window(&folder)?;
+                // 尚未加载的项目没有终端和标签，直接在新窗口中打开。
+                if self.slot(key)?.is_placeholder() {
+                    self.windows.retain(|slot| slot.key != key);
+                    return Some(Request::NewWindow(Some(folder)));
+                }
                 let count = self.windows.iter().filter(|s| s.group == group).count();
                 (count > 1).then_some(Request::Detach(key))
             }
@@ -150,6 +196,11 @@ impl Winc {
             app.request_redraw();
             return None;
         };
+        if self.drop_deferred(key) {
+            self.by_key(from)?
+                .change_recent(RecentChange::Folder(folder));
+            return None;
+        }
         let group = self.slot(from)?.group;
         let other = self.slot(key)?.group;
         let elsewhere = other != group && self.shown_in(other).is_some();
@@ -163,17 +214,26 @@ impl Winc {
         elsewhere.then_some(Request::Focus(key, None))
     }
 
+    /// `key` 是尚未加载的项目时直接去掉：它没有需要确认和关闭的内容。返回是否去掉了。
+    fn drop_deferred(&mut self, key: WindowKey) -> bool {
+        let deferred = self.slot(key).is_some_and(Slot::is_placeholder);
+        if deferred {
+            self.windows.retain(|slot| slot.key != key);
+            self.refresh_shared();
+        }
+        deferred
+    }
+
     /// 调整组内项目的先后：只在本组项目占据的位置之间交换，其他窗口的顺序不变。
     fn move_project(&mut self, from: WindowKey, folder: &Path, shift: ProjectShift) {
         let Some(group) = self.slot(from).map(|slot| slot.group) else {
             return;
         };
         let places: Vec<usize> = (self.windows.iter().enumerate())
-            .filter(|(_, slot)| slot.group == group && slot.app.session_path().is_some())
+            .filter(|(_, slot)| slot.group == group && slot.project().is_some())
             .map(|(at, _)| at)
             .collect();
-        let Some(at) =
-            (places.iter()).position(|&i| self.windows[i].app.session_path() == Some(folder))
+        let Some(at) = (places.iter()).position(|&i| self.windows[i].project() == Some(folder))
         else {
             return;
         };
@@ -194,6 +254,9 @@ impl Winc {
     /// 关闭项目但保留在最近列表中，确认和关闭的流程与移除相同。
     fn close_project(&mut self, from: WindowKey, folder: PathBuf) -> Option<Request> {
         let key = self.project_window(&folder)?;
+        if self.drop_deferred(key) {
+            return None;
+        }
         let request = self.remove_project(from, folder);
         self.by_key(key)?.closing.keep_recent = true;
         request
@@ -219,6 +282,31 @@ impl Winc {
             .collect();
         if let Some(app) = self.by_key(key) {
             app.close_window_group(&busy);
+        }
+    }
+
+    /// 把后台项目的终端提醒转给同一系统窗口中正在显示的项目。
+    pub(super) fn forward_alerts(&mut self) {
+        for at in 0..self.windows.len() {
+            let slot = &mut self.windows[at];
+            if slot.app.link.alerts.is_empty() {
+                continue;
+            }
+            let alerts = std::mem::take(&mut slot.app.link.alerts);
+            let group = slot.group;
+            let Some(folder) = slot.app.session_path().map(Path::to_path_buf) else {
+                continue;
+            };
+            let Some(shown) = self.shown_in(group) else {
+                continue;
+            };
+            let Some(app) = self.by_key(shown) else {
+                continue;
+            };
+            let name = app.recent_title(&folder);
+            for message in alerts {
+                app.background_alert(&name, message);
+            }
         }
     }
 
@@ -264,6 +352,13 @@ impl Winc {
             return;
         }
         let Some(folder) = app.closing.removing.take() else {
+            return;
+        };
+        // 移除后不再以占位信息列出。
+        if let Some(slot) = self.slot_mut(key) {
+            slot.deferred = None;
+        }
+        let Some(app) = self.by_key(key) else {
             return;
         };
         let keep = std::mem::take(&mut app.closing.keep_recent);
@@ -323,8 +418,7 @@ impl Winc {
     /// 把各项目的终端交给每个项目的列表显示；内容没变时不分配内存。
     pub(super) fn sync_project_views(&mut self) {
         let opened = || {
-            (self.windows.iter())
-                .filter_map(|slot| Some((slot.app.session_path()?, slot.group, &slot.app)))
+            (self.windows.iter()).filter_map(|slot| Some((slot.project()?, slot.group, &slot.app)))
         };
         let same = |views: &[ProjectView], own| {
             views.len() == opened().count()
@@ -335,7 +429,7 @@ impl Winc {
                         view.folder == folder
                             && view.here == (group == own)
                             && (view.terminals.iter())
-                                .map(|t| (t.id, t.name.as_str(), t.activity))
+                                .map(|t| (t.id, t.name.as_str(), t.activity, t.mark))
                                 .eq(app.terminal_rows())
                     })
         };
@@ -355,10 +449,11 @@ impl Winc {
         let views: Vec<(WindowKey, ProjectView)> = opened()
             .map(|(folder, group, app)| {
                 let terminals = (app.terminal_rows())
-                    .map(|(id, name, activity)| ProjectTerminal {
+                    .map(|(id, name, activity, mark)| ProjectTerminal {
                         id,
                         name: name.to_owned(),
                         activity,
+                        mark,
                     })
                     .collect();
                 let view = ProjectView {
@@ -385,6 +480,107 @@ impl Winc {
                 slot.app.request_redraw();
             }
         }
+    }
+
+    /// 启动时调用：记下上次各系统窗口并列的项目 `groups`，只留下含 `restored`（这次会恢复的
+    /// 目录）的各组。
+    pub(crate) fn restore_projects(&mut self, groups: Vec<Vec<PathBuf>>, restored: &[PathBuf]) {
+        self.restoring_projects = groups
+            .into_iter()
+            .filter(|group| group.iter().any(|folder| restored.contains(folder)))
+            .collect();
+    }
+
+    /// 某一组中的项目已经显示在系统窗口中时，把组内其余项目加回它的列表，只占位不加载。
+    ///
+    /// 远端项目要等连接完成，因此每个事件之后都检查一次。
+    pub(super) fn restore_background_projects(&mut self) {
+        // 目录已经打开的不再需要占位信息。
+        for slot in &mut self.windows {
+            if slot.app.session_path().is_some() {
+                slot.deferred = None;
+            }
+        }
+        if self.restoring_projects.is_empty() {
+            return;
+        }
+        let shown = (self.restoring_projects.iter().enumerate()).find_map(|(at, group)| {
+            let slot = (self.windows.iter()).find(|slot| {
+                slot.shown && slot.project().is_some_and(|p| group.iter().any(|f| f == p))
+            })?;
+            Some((at, slot.key))
+        });
+        let Some((at, key)) = shown else {
+            return;
+        };
+        let folders = self.restoring_projects.remove(at);
+        let Some(template) = self.template.clone() else {
+            return;
+        };
+        let Some(app) = self.by_key(key) else {
+            return;
+        };
+        let (config, fonts) = (app.config.clone(), app.fonts());
+        let opens: Vec<bool> = (folders.iter())
+            .map(|folder| match winc_backend::locate(folder) {
+                Some(at) => app.target_allowed(&at.target),
+                None => {
+                    winc_backend::fs::is_dir(folder)
+                        || crate::app::workspace::project::is_project(folder)
+                }
+            })
+            .collect();
+        let Some(group) = self.slot(key).map(|slot| slot.group) else {
+            return;
+        };
+        for (folder, opens) in folders.iter().zip(opens) {
+            if !opens || self.project_window(folder).is_some() {
+                continue;
+            }
+            let added = self.add_app(template.clone(), config.clone(), fonts.clone());
+            if let Some(slot) = self.slot_mut(added) {
+                slot.group = group;
+                slot.shown = false;
+                slot.adopted = false;
+                slot.deferred = Some(Deferred::new(folder.clone()));
+            }
+        }
+        self.order_group(group, &folders);
+    }
+
+    /// 按 `folders` 的先后排列组 `group` 中的项目；只在本组占据的位置之间交换。
+    fn order_group(&mut self, group: WindowKey, folders: &[PathBuf]) {
+        let places: Vec<usize> = (self.windows.iter().enumerate())
+            .filter(|(_, slot)| slot.group == group)
+            .map(|(at, _)| at)
+            .collect();
+        let rank = |slot: &Slot| {
+            let found = folders.iter().position(|f| slot.project() == Some(f));
+            found.unwrap_or(folders.len())
+        };
+        for (done, &to) in places.iter().enumerate() {
+            let next = (places[done..].iter()).min_by_key(|&&at| rank(&self.windows[at]));
+            if let Some(&from) = next {
+                self.windows.swap(to, from);
+            }
+        }
+    }
+
+    /// 各系统窗口中并列的项目，按列表中的顺序；尚未补回的组原样保留。
+    pub(super) fn open_project_groups(&self) -> Vec<Vec<PathBuf>> {
+        let shown = (self.windows.iter())
+            .filter(|slot| slot.shown && !slot.app.is_settings_window() && !slot.app.window.hidden);
+        let groups = shown.map(|shown| {
+            (self.windows.iter())
+                .filter(|slot| slot.group == shown.group)
+                .filter_map(|slot| Some(slot.project()?.to_path_buf()))
+                .collect::<Vec<_>>()
+        });
+        let waiting = self.restoring_projects.iter().cloned();
+        groups
+            .filter(|group| group.len() > 1)
+            .chain(waiting)
+            .collect()
     }
 
     /// 在窗口 `from` 所在的系统窗口中显示项目 `folder`。返回需要应用层另行办理的请求：项目开在
@@ -492,6 +688,10 @@ impl Winc {
         let (Some(from), Some(to)) = (index(current), index(key)) else {
             return;
         };
+        let slot = &mut self.windows[to];
+        if let Some(pending) = slot.deferred.as_ref().filter(|_| !slot.adopted) {
+            slot.app.open_project_folder(&pending.path);
+        }
         let Ok([from, to]) = self.windows.get_disjoint_mut([from, to]) else {
             return;
         };
@@ -507,7 +707,7 @@ impl Winc {
 
     /// 开着项目 `folder`（目录或项目文件）的窗口，含后台项目。
     fn project_window(&self, folder: &Path) -> Option<WindowKey> {
-        let found = (self.windows.iter()).find(|slot| slot.app.session_path() == Some(folder));
+        let found = (self.windows.iter()).find(|slot| slot.project() == Some(folder));
         found
             .map(|slot| slot.key)
             .or_else(|| self.shared.window_with(folder, None))

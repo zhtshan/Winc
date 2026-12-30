@@ -295,6 +295,8 @@ impl App {
                 lists_projects: false,
                 projects: Vec::new(),
                 has_background: false,
+                background: false,
+                alerts: Vec::new(),
                 spin_due: None,
                 project_toggles: Vec::new(),
                 project_scroll: 0.0,

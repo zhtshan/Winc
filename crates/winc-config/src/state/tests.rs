@@ -414,3 +414,11 @@ fn old_project_lists_merge_into_recents_and_clearing_keeps_open_ones() {
     read.remove_recent_folder(y);
     assert!(read.recent.is_empty() && read.collapsed_projects.is_empty());
 }
+
+#[test]
+fn window_projects_round_trip_in_order_and_skip_single_projects() {
+    let state = State::parse(r#"{"windowProjects":[["/p/b","/p/a"],["/p/only"]]}"#);
+    let groups = [[PathBuf::from("/p/b"), PathBuf::from("/p/a")]];
+    assert_eq!(state.window_projects, groups);
+    assert_eq!(State::parse(&state.to_json()).window_projects, groups);
+}

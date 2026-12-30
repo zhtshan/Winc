@@ -1,13 +1,22 @@
 //! 项目列表栏的绘制。
 
 use super::*;
-use crate::app::terminal::TermActivity;
+use crate::app::terminal::{TabMark, TermActivity};
 use crate::app::workspace::project_list::ProjectRow;
 use crate::app::{Focus, Parent, recent_parents};
 use std::path::PathBuf;
 
 /// 项目名后运行状态图标占的宽度（逻辑像素）。
 const SPINNER: f32 = 14.0;
+
+/// 状态点占的宽度（逻辑像素）。
+const STATUS: f32 = 12.0;
+
+/// 以 `center` 为圆心画终端状态点，颜色与终端标签上的相同。
+fn status_dot(frame: &mut Frame<'_>, p: &Palette, center: (f32, f32), mark: TabMark, clip: Rect) {
+    let dot = Rect::new(center.0 - 3.0, center.1 - 3.0, 6.0, 6.0);
+    frame.rect_clipped(dot, 3.0, crate::view::terminal::mark_color(p, mark), clip);
+}
 
 /// 返回各项目行名称后要显示的上级目录，顺序与项目行相同；名称不重复的本机项目为 `None`。
 fn duplicate_parents(app: &App) -> Vec<Option<Parent>> {
@@ -26,7 +35,8 @@ fn duplicate_parents(app: &App) -> Vec<Option<Parent>> {
 
 /// 绘制项目列表栏：卡片里每个项目一行，其下是它的终端；当前项目高亮。标题行右端是「添加项目」
 /// 按钮。当前项目行和指针所在的项目行右端显示「+」「…」两个按钮。项目名后一直显示展开、收起
-/// 箭头；已收起的项目中有程序运行时，箭头前另有转动的圆弧。终端行有程序运行时图标换成转动的
+/// 箭头；已收起的项目中有程序运行时，箭头前另有转动的圆弧。终端行右端以圆点表示等待处理、失败、
+/// 完成未看；已收起的项目行显示其中最要紧的一个。终端行有程序运行时图标换成转动的
 /// 圆弧，Claude Code 空闲时换成它的星芒图标，悬停时右端显示「×」。同名的项目在名称后淡色显示
 /// 区分它们的上级目录，放不下的文字截短。
 pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
@@ -116,6 +126,9 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                 if spins {
                     right -= SPINNER;
                 }
+                if collapsed && app.project_mark(folder).is_some() {
+                    right -= STATUS;
+                }
                 let text = Rect::new(row.x, row.y, right - row.x, row.h);
                 let clip = text.intersect(body);
                 let size = app.fonts.ui;
@@ -132,6 +145,11 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                     x = ui_text(frame, app, x + 6.0, row, &text, p.text_dim, clip);
                 }
                 x = x.min(right);
+                // 收起时终端行不可见，项目行代为显示。
+                if let Some(mark) = app.project_mark(folder).filter(|_| collapsed) {
+                    let center = (right + STATUS / 2.0, row.y + row.h / 2.0);
+                    status_dot(frame, p, center, mark, body);
+                }
                 if spins {
                     let center = (x + SPINNER / 2.0 + 2.0, row.y + row.h / 2.0);
                     let turn = crate::icons::spin_turn();
@@ -181,6 +199,10 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                     let over = app.pointer.hover == Hover::ProjectClose(at);
                     super::top_bar::draw_tab_close(frame, p, close, over, body);
                     right = close.x;
+                } else if let Some(mark) = terminal.mark {
+                    let center = (right - STATUS / 2.0, row.y + row.h / 2.0);
+                    status_dot(frame, p, center, mark, clip);
+                    right -= STATUS;
                 }
                 let text = Rect::new(row.x, row.y, right - row.x, row.h).intersect(body);
                 ui_text(

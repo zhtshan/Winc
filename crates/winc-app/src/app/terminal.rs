@@ -848,10 +848,15 @@ impl App {
     }
 
     /// 各终端标签的编号、名字和运行状态；拆分时状态取各个终端里最要紧的一个。
-    pub(crate) fn terminal_rows(&self) -> impl Iterator<Item = (u16, &str, TermActivity)> {
+    pub(crate) fn terminal_rows(
+        &self,
+    ) -> impl Iterator<Item = (u16, &str, TermActivity, Option<TabMark>)> {
         (self.terminal.all_tabs()).map(|tab| {
             let activity = tab.panes().map(TermTab::activity).max();
-            (tab.id, tab.label(), activity.unwrap_or(TermActivity::Idle))
+            // 运行中由图标表示，不另加状态点。
+            let mark = tab.group_mark().filter(|&mark| mark != TabMark::Busy);
+            let activity = activity.unwrap_or(TermActivity::Idle);
+            (tab.id, tab.label(), activity, mark)
         })
     }
 

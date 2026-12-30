@@ -150,7 +150,7 @@ impl App {
         let failed = failed_with_output(block);
         let t = &mut self.terminal;
         // 窗口不在前台但面板上就是这个标签时不用点：回来时看到的就是它。
-        if !(t.group_shown(t.group_at) && t.active == index) {
+        if self.link.background || !(t.group_shown(t.group_at) && t.active == index) {
             t.tabs[index].unseen = Some(failed);
         }
         if self.window.focused || block.duration.is_none_or(|d| d < LONG_COMMAND) {
@@ -171,6 +171,10 @@ impl App {
                 duration = duration
             ),
         };
+        if self.link.background {
+            self.link.alerts.push(Some(message));
+            return;
+        }
         t.pending_notice = Some(message);
         if let Some(window) = &self.window.handle {
             window.request_user_attention(Some(winit::window::UserAttentionType::Informational));
@@ -191,7 +195,7 @@ impl App {
         if seen && message.is_none() {
             return;
         }
-        if !(t.group_shown(t.group_at) && t.active == index) {
+        if self.link.background || !(t.group_shown(t.group_at) && t.active == index) {
             let tab = &mut t.tabs[index];
             tab.unseen = Some(tab.unseen == Some(true));
         }
@@ -231,6 +235,10 @@ impl App {
     /// 终端里的程序要用户知道的事：窗口在前台时直接提示，不在时程序坞图标跳一次，回到窗口时
     /// 提示。
     fn terminal_notice(&mut self, message: Option<String>) {
+        if self.link.background {
+            self.link.alerts.push(message);
+            return;
+        }
         let t = &mut self.terminal;
         if self.window.focused {
             if let Some(message) = message {
@@ -246,6 +254,19 @@ impl App {
             }
         }
         self.request_redraw();
+    }
+
+    /// 同一系统窗口中的后台项目 `project` 有事要用户知道：窗口在前台时直接提示，不在时程序坞
+    /// 图标跳一次，回到窗口时提示。
+    pub(crate) fn background_alert(&mut self, project: &str, message: Option<String>) {
+        let message = message.map(|message| {
+            t!(
+                "terminal-project-notice",
+                project = project,
+                message = message
+            )
+        });
+        self.terminal_notice(message);
     }
 
     /// 窗口回到前台：把不在时结束的长命令的结果提示出来。

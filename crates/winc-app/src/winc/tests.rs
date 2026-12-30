@@ -35,6 +35,16 @@ impl Winc {
         self.settle()
     }
 
+    /// 测试用：记下退出时的现场。
+    pub(crate) fn record_exit_for_test(&mut self) {
+        self.record_exit();
+    }
+
+    /// 测试用：各系统窗口中并列的项目。
+    pub(crate) fn project_groups_for_test(&self) -> Vec<Vec<PathBuf>> {
+        self.open_project_groups()
+    }
+
     /// 测试用：记下其他窗口开着的目录。
     pub(crate) fn remember_windows_for_test(&mut self) {
         self.remember_windows();

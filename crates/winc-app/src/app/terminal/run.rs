@@ -1316,7 +1316,8 @@ impl App {
         }
         let lsp = self.lsp_enabled();
         let t = &mut self.terminal;
-        let seen = t.group_shown(t.group_at) && t.index_of(id) == Some(t.active);
+        let shown = t.group_shown(t.group_at) && t.index_of(id) == Some(t.active);
+        let seen = !self.link.background && shown;
         let Some(tab) = t.by_id(id).filter(|tab| !tab.stopped) else {
             return;
         };

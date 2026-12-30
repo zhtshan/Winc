@@ -206,6 +206,10 @@ pub(crate) struct AppLink {
     pub(crate) projects: Vec<crate::app::workspace::project_list::ProjectView>,
     /// 同一系统窗口中是否还有后台项目：关闭窗口时须一并处理。
     pub(crate) has_background: bool,
+    /// 本项目是否在后台：系统窗口在同组的其他项目手里。
+    pub(crate) background: bool,
+    /// 后台项目中终端要用户知道的事，等应用层转给正在显示的项目。响铃没有文字，为 `None`。
+    pub(crate) alerts: Vec<Option<String>>,
     /// 项目列表运行状态图标下一次重绘的时刻；没有运行中的终端时为 `None`。
     pub(crate) spin_due: Option<std::time::Instant>,
     /// 上一帧项目列表中各展开、收起箭头的行号和位置。
