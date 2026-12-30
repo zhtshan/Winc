@@ -104,10 +104,15 @@ impl App {
             MenuTarget::NewTabContext
         } else if self.panels.sidebar.visible
             && self.panels.sidebar.view == SidebarView::Files
-            && (self.layout.tree.contains(x, y) || self.in_tree_overflow(x, y))
+            && (self.layout.tree.contains(x, y)
+                || self.in_tree_overflow(x, y)
+                || self.hits.project.contains(x, y))
             && self.editor.workspace.is_some()
         {
-            let row = self.tree_row_at(y);
+            // 标题行上的项目名代表根目录，菜单与文件树空白处相同。
+            let row = (!self.hits.project.contains(x, y))
+                .then(|| self.tree_row_at(y))
+                .flatten();
             let segment = row.and_then(|i| self.tree_segment_at(i, x));
             let Some(ws) = &mut self.editor.workspace else {
                 return;
@@ -420,6 +425,10 @@ impl App {
                 let mut menu = tree_menu(kind, can_paste, remote, image);
                 if kind.is_none() {
                     menu.extend(self.folder_items(folder));
+                }
+                // 针对整棵树，附加目录的行上不列出。
+                if path.is_none() {
+                    menu.push(MenuEntry::Item(MenuCommand::TreeCollapseAll, true));
                 }
                 // 脚本文件：「在终端中打开」之后加「在终端中运行」。
                 let opens = |entry: &MenuEntry| {

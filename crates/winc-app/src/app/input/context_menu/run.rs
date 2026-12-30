@@ -1000,6 +1000,7 @@ impl App {
                 self.start_new_entry(command == MenuCommand::NewFolder);
             }
             MenuCommand::TreeFilter => self.open_tree_filter(),
+            MenuCommand::TreeCollapseAll => self.run_tree_tool(winc_layout::TreeTool::CollapseAll),
             MenuCommand::TreeSortOrder(i) => {
                 if let Some(&choice) = winc_config::TreeSortOrder::ALL.get(i) {
                     self.set_tree_sort_order(choice);

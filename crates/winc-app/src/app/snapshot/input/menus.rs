@@ -526,3 +526,21 @@ fn compare_selected_tabs_uses_unsaved_text_in_tab_order() {
     assert!(diff.new.text.to_string().starts_with("right edit"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn right_clicking_the_project_title_targets_the_root_folder() {
+    let dir = sample_folder("ctx-project-title");
+    let mut app = app_with(&dir, false);
+    paint(&mut app);
+    // 先选中一行：标题上的菜单不沿用文件树的选择。
+    let src = tree_row_center(&app, row_of(&app, "src"));
+    right_click(&mut app, src);
+    app.overlays.context_menu = None;
+    let title = app.hits.project;
+    right_click(&mut app, (title.x + title.w / 2.0, title.y + title.h / 2.0));
+    assert!(menu_commands(&app).contains(&(MenuCommand::TreeCollapseAll, true)));
+    app.run_menu_command(MenuCommand::CopyPath);
+    let root = app.editor.root().unwrap().display().to_string();
+    assert_eq!(app.clipboard.copied.as_deref(), Some(root.as_str()));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
