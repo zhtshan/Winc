@@ -204,6 +204,18 @@ pub(super) const COMMON: &[PresetRow] = &[
         &["alt+cmd+p"],
         &["ctrl+alt+p"],
     ),
+    row(
+        PreviousProject,
+        Everywhere,
+        &["ctrl+cmd+["],
+        &["ctrl+alt+pageup"],
+    ),
+    row(
+        NextProject,
+        Everywhere,
+        &["ctrl+cmd+]"],
+        &["ctrl+alt+pagedown"],
+    ),
     // 鼠标侧面的后退、前进键；与键盘上的键同一范围，在「快捷键」页中列在同一行。
     row(GoBack, Global, &["mouse_back"], &["mouse_back"]),
     row(GoForward, Global, &["mouse_forward"], &["mouse_forward"]),

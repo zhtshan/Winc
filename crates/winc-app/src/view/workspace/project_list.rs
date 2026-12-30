@@ -12,6 +12,12 @@ const SPINNER: f32 = 14.0;
 /// 状态点占的宽度（逻辑像素）。
 const STATUS: f32 = 12.0;
 
+/// 附属工作树的行比主工作树多缩进的宽度（逻辑像素）。
+const INDENT: f32 = 14.0;
+
+/// 分支名截短后至少要有的宽度（逻辑像素），放不下时不显示。
+const BRANCH_MIN: f32 = 36.0;
+
 /// 以 `center` 为圆心画终端状态点，颜色与终端标签上的相同。
 fn status_dot(frame: &mut Frame<'_>, p: &Palette, center: (f32, f32), mark: TabMark, clip: Rect) {
     let dot = Rect::new(center.0 - 3.0, center.1 - 3.0, 6.0, 6.0);
@@ -132,17 +138,33 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                 let text = Rect::new(row.x, row.y, right - row.x, row.h);
                 let clip = text.intersect(body);
                 let size = app.fonts.ui;
-                let start = row.x + 8.0;
+                let (branch, nested) = app.project_checkout(folder);
+                let start = row.x + 8.0 + if nested { INDENT } else { 0.0 };
                 let parent = parent.and_then(Option::as_ref);
                 // 名称和上级目录可用的宽度，末尾留出与按钮的间隔。
                 let room = (right - start - 4.0).max(0.0);
                 let reserved = parent.map_or(0.0, |d| recent_parent_space(frame, d, size, room));
+                // 名称优先，分支名用余下的宽度（名称长时也保留一部分）；放不下几个字时不显示，
+                // 悬停提示中仍有。
+                let branch = branch.and_then(|branch| {
+                    let need = frame.measure(Font::ui(size), branch);
+                    let used = frame.measure(Font::ui(size), &name) + reserved + 6.0;
+                    let width = need.min((room - used).max(room * 0.4));
+                    let shown = width >= need.min(BRANCH_MIN);
+                    shown.then(|| truncate_end(frame, branch, size, width))
+                });
+                let taken =
+                    (branch.as_ref()).map_or(0.0, |b| frame.measure(Font::ui(size), b) + 6.0);
+                let room = (room - taken).max(0.0);
                 let name = truncate_end(frame, &name, size, room - reserved);
                 let mut x = ui_text(frame, app, start, row, &name, color, clip);
                 if let Some(parent) = parent {
                     let left = (start + room - x - 6.0).max(0.0);
                     let text = fit_parent(frame, parent, size, left);
                     x = ui_text(frame, app, x + 6.0, row, &text, p.text_dim, clip);
+                }
+                if let Some(branch) = branch {
+                    x = ui_text(frame, app, x + 6.0, row, &branch, p.text_dim, clip);
                 }
                 x = x.min(right);
                 // 收起时终端行不可见，项目行代为显示。
@@ -169,7 +191,11 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
             }
             ProjectRow::Terminal(folder, terminal) => {
                 draw_button(frame, p, row, body, hovered, false);
-                let icon = (row.x + 20.0, row.y + row.h / 2.0);
+                let indent = match app.project_checkout(folder).1 {
+                    true => INDENT,
+                    false => 0.0,
+                };
+                let icon = (row.x + 20.0 + indent, row.y + row.h / 2.0);
                 let clip = row.inset(4.0, 0.0).intersect(body);
                 match terminal.activity {
                     TermActivity::Running => {
@@ -185,7 +211,9 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                     app.terminal.rename_in_list && current == Some(folder) && *id == terminal.id
                 });
                 if let Some((_, field)) = editing {
-                    let area = Rect::new(row.x + 28.0, row.y, row.w - 28.0, row.h).inset(0.0, 2.0);
+                    let area =
+                        Rect::new(row.x + 28.0 + indent, row.y, row.w - 28.0 - indent, row.h)
+                            .inset(0.0, 2.0);
                     let focused = app.focus == Focus::TerminalRename;
                     caret = frame.within(body, |frame| {
                         field_box(app, frame, area, p.editor_bg, focused, false);
@@ -208,7 +236,7 @@ pub(in crate::view) fn draw_project_list(app: &mut App, frame: &mut Frame<'_>) {
                 ui_text(
                     frame,
                     app,
-                    row.x + 32.0,
+                    row.x + 32.0 + indent,
                     row,
                     &terminal.name,
                     p.text_muted,

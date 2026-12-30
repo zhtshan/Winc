@@ -612,6 +612,8 @@ impl App {
 
             ToggleSidebar => self.toggle_sidebar(),
             ToggleProjectList => self.toggle_project_list(),
+            PreviousProject => self.step_project(false),
+            NextProject => self.step_project(true),
             CollapseAllFolders => self.run_tree_tool(winc_layout::TreeTool::CollapseAll),
             FocusSidebar => self.focus_sidebar(),
             ShowFiles => self.toggle_files(),

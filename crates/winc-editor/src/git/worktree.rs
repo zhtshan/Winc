@@ -32,6 +32,33 @@ impl Worktree {
     }
 }
 
+/// 一个目录签出的内容。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checkout {
+    /// 仓库共用的 `git` 目录（真实路径）：同一仓库的各工作树相同。
+    pub repo: PathBuf,
+    /// 签出的分支名；游离的 `HEAD` 为短提交号。
+    pub branch: Option<String>,
+    /// 是否是主工作树。
+    pub main: bool,
+}
+
+/// 只读取 `.git` 中的文件得出 `root` 签出的内容，不启动 `git`；`root` 不是工作树的根目录时
+/// 返回 `None`。
+pub fn checkout(root: &Path) -> Option<Checkout> {
+    let dir = super::git_dir(root)?;
+    let head = winc_backend::fs::read_to_string(dir.join("HEAD")).ok()?;
+    let head = head.trim();
+    let branch = match head.strip_prefix("ref: ") {
+        Some(name) => name.strip_prefix("refs/heads/").map(str::to_owned),
+        None => head.get(..7).map(str::to_owned),
+    };
+    let real = |p: PathBuf| winc_config::files::canonicalize(&p).unwrap_or(p);
+    let repo = real(git_common_dir(root)?);
+    let main = real(dir) == repo;
+    Some(Checkout { repo, branch, main })
+}
+
 /// 移除工作树之前的检查结果（[`Git::check_worktree`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WorktreeCheck {

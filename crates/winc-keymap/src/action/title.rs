@@ -274,6 +274,8 @@ impl Action {
             CollapseAllFolders => t!("cmd-collapse-all-folders"),
             ToggleSidebar => t!("cmd-toggle-sidebar"),
             ToggleProjectList => t!("cmd-toggle-project-list"),
+            PreviousProject => t!("cmd-previous-project"),
+            NextProject => t!("cmd-next-project"),
             FocusSidebar => t!("cmd-focus-sidebar"),
             ShowFiles => t!("cmd-show-files"),
             ShowOutline => t!("cmd-show-outline"),

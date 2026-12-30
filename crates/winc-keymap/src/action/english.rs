@@ -260,6 +260,8 @@ impl Action {
             CollapseAllFolders => "Collapse All Folders",
             ToggleSidebar => "Toggle Sidebar",
             ToggleProjectList => "Toggle Project List",
+            PreviousProject => "Previous Project",
+            NextProject => "Next Project",
             FocusSidebar => "Focus Sidebar",
             ShowFiles => "Show Explorer",
             ShowOutline => "Show or Hide Outline",

@@ -35,6 +35,11 @@ impl Winc {
         self.settle()
     }
 
+    /// 测试用：丢掉缓存的分支信息，下一步重新读取。
+    pub(crate) fn forget_checkouts_for_test(&mut self) {
+        self.checkouts = Default::default();
+    }
+
     /// 测试用：记下退出时的现场。
     pub(crate) fn record_exit_for_test(&mut self) {
         self.record_exit();

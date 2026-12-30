@@ -234,6 +234,8 @@ impl Action {
             | CollapseAllFolders => Group::Tree,
             ToggleSidebar
             | ToggleProjectList
+            | PreviousProject
+            | NextProject
             | FocusSidebar
             | ShowFiles
             | ShowOutline

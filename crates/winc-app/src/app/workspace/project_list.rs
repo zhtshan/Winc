@@ -19,6 +19,10 @@ pub(crate) struct ProjectView {
     pub terminals: Vec<ProjectTerminal>,
     /// 是否在本系统窗口中。
     pub(crate) here: bool,
+    /// 签出的分支名或短提交号；不是本机的 Git 仓库时为 `None`。
+    pub branch: Option<String>,
+    /// 同一仓库的另一个工作树已列在它前面：缩进显示。
+    pub nested: bool,
 }
 
 /// 项目列表中列出的一个终端。编号只在所属项目内唯一。
@@ -124,6 +128,30 @@ impl App {
         self.request_project(ProjectRequest::Show(from, folder));
     }
 
+    /// 切到本窗口中当前项目的前一个（`forward` 为假）或后一个项目，首尾相接。
+    pub(crate) fn step_project(&mut self, forward: bool) {
+        let Some(from) = self.link.key else {
+            return;
+        };
+        let folders: Vec<&Path> = self.window_projects().collect();
+        let current = self.session_path();
+        let Some(at) = folders.iter().position(|&f| Some(f) == current) else {
+            return;
+        };
+        let step = if forward { 1 } else { folders.len() - 1 };
+        let next = (at + step) % folders.len();
+        if next != at {
+            let folder = folders[next].to_path_buf();
+            self.request_project(ProjectRequest::Show(from, folder));
+        }
+    }
+
+    /// 项目 `folder` 签出的分支，和它是否缩进显示在同一仓库的项目之下。
+    pub(crate) fn project_checkout(&self, folder: &Path) -> (Option<&str>, bool) {
+        let view = self.link.projects.iter().find(|v| v.folder == folder);
+        view.map_or((None, false), |v| (v.branch.as_deref(), v.nested))
+    }
+
     /// 项目列表中已经打开的项目；不提供列表栏时为空。
     pub(crate) fn opened_projects(&self) -> impl Iterator<Item = &Path> {
         let views = self.offers_project_list().then_some(&self.link.projects);
@@ -218,8 +246,11 @@ impl App {
         let Some(ProjectRow::Project(folder)) = self.project_rows().nth(at) else {
             return None;
         };
-        let path = winc_editor::display_path(folder, None);
-        Some((self.project_row_rect(at), path))
+        let mut tip = winc_editor::display_path(folder, None);
+        if let (Some(branch), _) = self.project_checkout(folder) {
+            tip = format!("{tip} · {branch}");
+        }
+        Some((self.project_row_rect(at), tip))
     }
 
     /// 滚动项目列表，使当前项目的行可见：切换项目后列表按打开时间重排。

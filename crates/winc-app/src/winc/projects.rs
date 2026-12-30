@@ -225,30 +225,36 @@ impl Winc {
     }
 
     /// 调整组内项目的先后：只在本组项目占据的位置之间交换，其他窗口的顺序不变。
+    ///
+    /// 同一仓库的项目排在一起：附属工作树之间可以互换，越出本仓库时整组移动。
     fn move_project(&mut self, from: WindowKey, folder: &Path, shift: ProjectShift) {
         let Some(group) = self.slot(from).map(|slot| slot.group) else {
             return;
         };
-        let places: Vec<usize> = (self.windows.iter().enumerate())
-            .filter(|(_, slot)| slot.group == group && slot.project().is_some())
-            .map(|(at, _)| at)
-            .collect();
-        let Some(at) = (places.iter()).position(|&i| self.windows[i].project() == Some(folder))
-        else {
+        let mut blocks = self.repo_blocks(group);
+        let is = |key: &WindowKey| self.slot(*key).and_then(Slot::project) == Some(folder);
+        let found = (blocks.iter().enumerate())
+            .find_map(|(b, block)| Some((b, block.iter().position(is)?)));
+        let Some((b, at)) = found else {
             return;
         };
-        let to = match shift {
-            ProjectShift::Up => at.saturating_sub(1),
-            ProjectShift::Down => (at + 1).min(places.len() - 1),
-            ProjectShift::Top => 0,
-        };
-        // 逐位交换，移到最前时其余项目的先后不变。
-        for step in (to..at).rev() {
-            self.windows.swap(places[step], places[step + 1]);
+        let last = blocks[b].len() - 1;
+        match shift {
+            ProjectShift::Up if at > 1 => blocks[b].swap(at, at - 1),
+            ProjectShift::Down if at > 0 && at < last => blocks[b].swap(at, at + 1),
+            ProjectShift::Up if b > 0 => blocks.swap(b, b - 1),
+            ProjectShift::Down if b + 1 < blocks.len() => blocks.swap(b, b + 1),
+            ProjectShift::Top => {
+                if at > 1 {
+                    let key = blocks[b].remove(at);
+                    blocks[b].insert(1, key);
+                }
+                let block = blocks.remove(b);
+                blocks.insert(0, block);
+            }
+            _ => {}
         }
-        for step in at..to {
-            self.windows.swap(places[step], places[step + 1]);
-        }
+        self.arrange(group, &blocks.concat());
     }
 
     /// 关闭项目但保留在最近列表中，确认和关闭的流程与移除相同。
@@ -417,17 +423,24 @@ impl Winc {
 
     /// 把各项目的终端交给每个项目的列表显示；内容没变时不分配内存。
     pub(super) fn sync_project_views(&mut self) {
+        self.refresh_checkouts();
+        self.group_worktrees();
+        let checkouts = &self.checkouts;
         let opened = || {
-            (self.windows.iter()).filter_map(|slot| Some((slot.project()?, slot.group, &slot.app)))
+            (self.windows.iter()).filter_map(|slot| {
+                let checkout = slot.root().and_then(|root| checkouts.get(root));
+                Some((slot.project()?, slot.group, &slot.app, checkout))
+            })
         };
         let same = |views: &[ProjectView], own| {
             views.len() == opened().count()
                 && views
                     .iter()
                     .zip(opened())
-                    .all(|(view, (folder, group, app))| {
+                    .all(|(view, (folder, group, app, checkout))| {
                         view.folder == folder
                             && view.here == (group == own)
+                            && view.branch.as_deref() == checkout.and_then(|c| c.branch())
                             && (view.terminals.iter())
                                 .map(|t| (t.id, t.name.as_str(), t.activity, t.mark))
                                 .eq(app.terminal_rows())
@@ -447,7 +460,7 @@ impl Winc {
             return;
         }
         let views: Vec<(WindowKey, ProjectView)> = opened()
-            .map(|(folder, group, app)| {
+            .map(|(folder, group, app, checkout)| {
                 let terminals = (app.terminal_rows())
                     .map(|(id, name, activity, mark)| ProjectTerminal {
                         id,
@@ -460,6 +473,8 @@ impl Winc {
                     folder: folder.to_path_buf(),
                     terminals,
                     here: false,
+                    branch: checkout.and_then(|c| c.branch()).map(str::to_owned),
+                    nested: false,
                 };
                 (group, view)
             })
@@ -468,10 +483,17 @@ impl Winc {
         for slot in &mut self.windows {
             let count = groups.iter().filter(|&&group| group == slot.group).count();
             slot.app.link.has_background = count > 1;
-            let own: Vec<ProjectView> = (views.iter())
-                .map(|(group, view)| ProjectView {
-                    here: *group == slot.group,
-                    ..view.clone()
+            let own: Vec<ProjectView> = (views.iter().enumerate())
+                .map(|(at, (group, view))| {
+                    let repo = |folder: &Path| checkouts.repo_of(folder);
+                    let mine = repo(&view.folder);
+                    let nested = mine.is_some()
+                        && (views[..at].iter()).any(|(g, v)| g == group && repo(&v.folder) == mine);
+                    ProjectView {
+                        here: *group == slot.group,
+                        nested,
+                        ..view.clone()
+                    }
                 })
                 .collect();
             if slot.app.link.projects != own {
@@ -548,19 +570,28 @@ impl Winc {
         self.order_group(group, &folders);
     }
 
-    /// 按 `folders` 的先后排列组 `group` 中的项目；只在本组占据的位置之间交换。
+    /// 按 `folders` 的先后排列组 `group` 中的项目。
     fn order_group(&mut self, group: WindowKey, folders: &[PathBuf]) {
+        let mut keys: Vec<(usize, WindowKey)> = (self.windows.iter())
+            .filter(|slot| slot.group == group)
+            .map(|slot| {
+                let rank = folders.iter().position(|f| slot.project() == Some(f));
+                (rank.unwrap_or(folders.len()), slot.key)
+            })
+            .collect();
+        keys.sort_by_key(|&(rank, _)| rank);
+        let keys: Vec<WindowKey> = keys.into_iter().map(|(_, key)| key).collect();
+        self.arrange(group, &keys);
+    }
+
+    /// 把组 `group` 中的项目按 `keys` 的先后放到本组占据的各个位置上。
+    pub(super) fn arrange(&mut self, group: WindowKey, keys: &[WindowKey]) {
         let places: Vec<usize> = (self.windows.iter().enumerate())
             .filter(|(_, slot)| slot.group == group)
             .map(|(at, _)| at)
             .collect();
-        let rank = |slot: &Slot| {
-            let found = folders.iter().position(|f| slot.project() == Some(f));
-            found.unwrap_or(folders.len())
-        };
-        for (done, &to) in places.iter().enumerate() {
-            let next = (places[done..].iter()).min_by_key(|&&at| rank(&self.windows[at]));
-            if let Some(&from) = next {
+        for (&to, key) in places.iter().zip(keys) {
+            if let Some(from) = self.windows.iter().position(|slot| slot.key == *key) {
                 self.windows.swap(to, from);
             }
         }

@@ -645,6 +645,42 @@ fn restored_projects_keep_their_order_and_open_when_first_shown() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
+/// 同一仓库的工作树排在主工作树下缩进显示；快捷键按列表顺序切换项目。
+#[test]
+fn worktrees_group_under_the_main_one_and_projects_step_in_list_order() {
+    let (mut winc, first, a, b) = two_projects("windows-worktree-group");
+    let c = search_folder("windows-worktree-group-c");
+    // 打开 a（`two_projects` 开的是它的 src）、c、b，其中 b 是 a/src 的工作树。
+    let main = a.join("src");
+    let linked = main.join(".git/worktrees/b");
+    std::fs::create_dir_all(&linked).unwrap();
+    std::fs::write(main.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(linked.join("HEAD"), "ref: refs/heads/feat/x\n").unwrap();
+    std::fs::write(linked.join("commondir"), "../..\n").unwrap();
+    std::fs::write(b.join(".git"), format!("gitdir: {}\n", linked.display())).unwrap();
+    winc.forget_checkouts_for_test();
+    open_project(&mut winc, first, &c);
+    let second = winc.keys()[1];
+    open_project(&mut winc, second, &b);
+    let third = winc.keys()[1];
+
+    let app = winc.app(third);
+    let listed: Vec<_> = app.window_projects().map(Path::to_path_buf).collect();
+    assert_eq!(listed, [main.clone(), b.clone(), c.clone()]);
+    assert_eq!(app.project_checkout(&main), (Some("main"), false));
+    assert_eq!(app.project_checkout(&b), (Some("feat/x"), true));
+    super::shoot_if_asked(app, "project-list-worktrees");
+
+    app.run_action(winc_keymap::Action::NextProject);
+    winc.settle_for_test();
+    let shown = winc.app(second);
+    assert_eq!(shown.session_path(), Some(c.as_path()));
+    assert!(shown.frame.renderer.is_some());
+    for dir in [a, b, c] {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// 后台项目当前选中的终端发出通知：列表中记为未看，并转给正在显示的项目提示。
 #[cfg(unix)]
 #[test]
@@ -842,6 +878,8 @@ fn a_scrolled_project_list_hits_the_row_under_the_pointer() {
             folder: PathBuf::from(format!("/projects/{i}")),
             terminals: Vec::new(),
             here: true,
+            branch: None,
+            nested: false,
         })
         .collect();
     app.relayout();

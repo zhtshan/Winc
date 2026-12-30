@@ -5,6 +5,7 @@
 //! 送回的按发出它的窗口（[`WindowKey`]），属于整个应用的事件交给当前窗口。每处理完一个事件，
 //! 本层统一办理跨窗口的事情：新建窗口、切到前台（[`Request`]）、同步设置、去掉关掉的窗口。
 
+mod checkouts;
 mod launch;
 mod plugin_messages;
 mod plugin_runs;
@@ -323,6 +324,8 @@ pub struct Winc {
     restoring_projects: Vec<Vec<PathBuf>>,
     /// 上一次记入状态文件的各系统窗口的项目。
     recorded_projects: Vec<Vec<PathBuf>>,
+    /// 各项目目录签出的分支。
+    checkouts: checkouts::Checkouts,
 }
 
 impl Winc {
@@ -354,6 +357,7 @@ impl Winc {
             recorded_windows: None,
             restoring_projects: Vec::new(),
             recorded_projects: Vec::new(),
+            checkouts: Default::default(),
         }
     }
 

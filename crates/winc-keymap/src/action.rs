@@ -358,6 +358,10 @@ pub enum Action {
     ToggleSidebar,
     /// 显示或隐藏项目列表栏。
     ToggleProjectList,
+    /// 切换到项目列表中的上一个项目。
+    PreviousProject,
+    /// 切换到项目列表中的下一个项目。
+    NextProject,
     FocusSidebar,
     ShowFiles,
     ShowOutline,

@@ -289,6 +289,8 @@ impl Action {
             CollapseAllFolders => "zhediesuoyoumulu zdsyml",
             ToggleSidebar => "xianshihuoyincangcelan xshyccl",
             ToggleProjectList => "xianshihuoyincangxiangmuliebiao xshycxmlb",
+            PreviousProject => "shangyigexiangmu sygxm",
+            NextProject => "xiayigexiangmu xygxm",
             FocusSidebar => "jujiaodaocelan jjdcl",
             ShowFiles => "xianshihuoyincangwenjian xshycwj",
             ShowOutline => "xianshihuoyincangdagang xshycdg",
