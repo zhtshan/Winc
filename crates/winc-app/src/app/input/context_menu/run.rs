@@ -1001,6 +1001,24 @@ impl App {
             }
             MenuCommand::TreeFilter => self.open_tree_filter(),
             MenuCommand::TreeCollapseAll => self.run_tree_tool(winc_layout::TreeTool::CollapseAll),
+            MenuCommand::TreeExpandAll => self.expand_all_dirs(),
+            MenuCommand::ProjectRename => {
+                if let Some(project) = self.session_path().map(Path::to_path_buf) {
+                    self.ask_rename_recent(project);
+                }
+            }
+            MenuCommand::TitleRemoveProject => {
+                if let Some(project) = self.session_path().map(Path::to_path_buf) {
+                    self.run_project_command(MenuCommand::ProjectRemove, project);
+                }
+            }
+            // 根目录相对于自身的路径。
+            MenuCommand::CopyRelativePath if path.is_none() => {
+                self.copy_path_lines(
+                    vec![".".to_owned()],
+                    winc_i18n::t!("menu-copied-relative-path"),
+                );
+            }
             MenuCommand::TreeSortOrder(i) => {
                 if let Some(&choice) = winc_config::TreeSortOrder::ALL.get(i) {
                     self.set_tree_sort_order(choice);

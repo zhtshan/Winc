@@ -846,6 +846,10 @@ pub enum MenuCommand {
     TreeRefresh,
     /// 文件树工具栏的「⋯」：折叠所有目录。
     TreeCollapseAll,
+    /// 展开整棵文件树。
+    TreeExpandAll,
+    /// 从项目列表中移除窗口当前的项目。
+    TitleRemoveProject,
     /// 文件树工具栏的「⋯」：定位当前文件。
     TreeLocate,
     /// 文件树工具栏的「⋯」：显示或隐藏「已打开的编辑器」面板。

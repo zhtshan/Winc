@@ -266,6 +266,26 @@ impl App {
         });
     }
 
+    /// 展开整棵文件树，目录在后台读好后再展开。目录太多只展开了一部分时提示。
+    pub(in crate::app) fn expand_all_dirs(&mut self) {
+        let Some(ws) = &self.editor.workspace else {
+            return;
+        };
+        let fetch = ws.fetch_to_expand_all();
+        self.fetch_dirs_then(fetch, |app, expansion| {
+            let Some(ws) = &mut app.editor.workspace else {
+                return;
+            };
+            ws.expand_all(expansion.dirs);
+            app.panels.tree.motion = None;
+            app.watch_extra_folders();
+            app.request_redraw();
+            if expansion.limited {
+                app.flash(t!("workspace-tree-expand-limit", count = EXPAND_DIRS));
+            }
+        });
+    }
+
     /// 用 `change` 展开（`expanding` 为真）或收起第 `index` 行的目录，播放子行露出或收起的动画。
     fn change_dir(&mut self, index: usize, expanding: bool, change: impl FnOnce(&mut Workspace)) {
         let Some(ws) = &mut self.editor.workspace else {

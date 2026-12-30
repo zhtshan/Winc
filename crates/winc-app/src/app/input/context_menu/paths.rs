@@ -78,7 +78,7 @@ impl App {
     }
 
     /// 把 `lines` 按行复制到剪贴板并显示提示 `notice`，`lines` 为空时不复制。
-    fn copy_path_lines(&mut self, lines: Vec<String>, notice: &str) {
+    pub(super) fn copy_path_lines(&mut self, lines: Vec<String>, notice: &str) {
         if lines.is_empty() {
             return;
         }

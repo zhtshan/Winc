@@ -353,6 +353,35 @@ pub fn tree_menu(
     menu
 }
 
+/// 向根目录的菜单 `menu` 添加针对整棵树的项；`title` 表示菜单弹在项目名称上，另有针对项目的
+/// 相对路径、重命名和移除。
+pub(super) fn add_root_items(menu: &mut Vec<MenuEntry>, title: bool) {
+    use MenuCommand::*;
+    use MenuEntry::{Item, Separator};
+
+    if title {
+        let copy = menu
+            .iter()
+            .position(|entry| matches!(entry, Item(CopyPath, _)));
+        if let Some(at) = copy {
+            menu.splice(
+                at + 1..at + 1,
+                [
+                    Item(CopyRelativePath, true),
+                    Separator,
+                    Item(ProjectRename, true),
+                ],
+            );
+        }
+        menu.push(Item(TitleRemoveProject, true));
+    }
+    menu.extend([
+        Separator,
+        Item(TreeExpandAll, true),
+        Item(TreeCollapseAll, true),
+    ]);
+}
+
 /// 返回提交视图中仓库标题行的菜单项，同文件树中目录的这几项：在文件管理器中显示、在终端中
 /// 打开、复制路径，以及 `relative`（仓库不是打开的目录本身，有相对路径）时的复制相对路径。
 pub fn repository_menu(relative: bool) -> Vec<MenuEntry> {

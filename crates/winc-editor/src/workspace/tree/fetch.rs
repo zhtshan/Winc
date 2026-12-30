@@ -136,6 +136,30 @@ impl Workspace {
         self.fetch_within(index, all.then_some((EXPAND_DIRS, EXPAND_ENTRIES)))
     }
 
+    /// 返回展开整棵树之前要在后台读的目录：从各个文件夹起递归展开。
+    pub fn fetch_to_expand_all(&self) -> DirFetch {
+        DirFetch {
+            root: self.root.clone(),
+            dirs: self.folders().map(Path::to_path_buf).collect(),
+            expanded: self.expanded.clone(),
+            chain: self.compact,
+            limits: Some((EXPAND_DIRS, EXPAND_ENTRIES)),
+            listing: self.listing,
+        }
+    }
+
+    /// 展开各个文件夹和 `dirs` 中的各级目录（[`Expansion::dirs`]）。
+    pub fn expand_all(&mut self, mut dirs: Vec<PathBuf>) {
+        dirs.extend(self.folders().map(Path::to_path_buf));
+        if self.filter.is_empty() {
+            self.expanded.extend(dirs);
+        } else {
+            self.filter_folds
+                .extend(dirs.into_iter().map(|p| (p, true)));
+        }
+        self.rebuild();
+    }
+
     /// 同 [`Self::fetch_to_expand`]；`limits` 是递归展开的目录数和目录项数上限，`None` 为不递归。
     pub(super) fn fetch_within(
         &self,

@@ -538,7 +538,23 @@ fn right_clicking_the_project_title_targets_the_root_folder() {
     app.overlays.context_menu = None;
     let title = app.hits.project;
     right_click(&mut app, (title.x + title.w / 2.0, title.y + title.h / 2.0));
-    assert!(menu_commands(&app).contains(&(MenuCommand::TreeCollapseAll, true)));
+    let commands = menu_commands(&app);
+    for command in [
+        MenuCommand::CopyRelativePath,
+        MenuCommand::ProjectRename,
+        MenuCommand::TitleRemoveProject,
+        MenuCommand::TreeExpandAll,
+        MenuCommand::TreeCollapseAll,
+    ] {
+        assert!(commands.contains(&(command, true)), "{command:?}");
+    }
+    app.run_menu_command(MenuCommand::CopyRelativePath);
+    assert_eq!(app.clipboard.copied.as_deref(), Some("."));
+    right_click(&mut app, (title.x + title.w / 2.0, title.y + title.h / 2.0));
+    app.run_menu_command(MenuCommand::TreeExpandAll);
+    let ws = app.editor.workspace.as_ref().unwrap();
+    assert!(ws.row_of(&ws.root.join("src/main.rs")).is_some());
+    right_click(&mut app, (title.x + title.w / 2.0, title.y + title.h / 2.0));
     app.run_menu_command(MenuCommand::CopyPath);
     let root = app.editor.root().unwrap().display().to_string();
     assert_eq!(app.clipboard.copied.as_deref(), Some(root.as_str()));

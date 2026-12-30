@@ -428,7 +428,8 @@ impl App {
                 }
                 // 针对整棵树，附加目录的行上不列出。
                 if path.is_none() {
-                    menu.push(MenuEntry::Item(MenuCommand::TreeCollapseAll, true));
+                    let title = self.hits.project.contains(at.0, at.1);
+                    add_root_items(&mut menu, title);
                 }
                 // 脚本文件：「在终端中打开」之后加「在终端中运行」。
                 let opens = |entry: &MenuEntry| {
