@@ -15,11 +15,11 @@ use winc_backend::fs::Kind;
 
 use crate::json::Json;
 
-/// 一个来源最多列出的脚本或目标数（个）：下拉菜单一屏放得下，其余由用户写进配置文件。
-const MAX_SCRIPTS: usize = 6;
+/// 一个来源最多列出的脚本或目标数（个）：常见项目可以全部列出，菜单超高时滚动查看。
+const MAX_SCRIPTS: usize = 40;
 
-/// 总共最多列出的命令数（个）：多语言仓库的下拉菜单也保持在一屏以内。
-const MAX_COMMANDS: usize = 12;
+/// 总共最多列出的命令数（个）：避免异常庞大的清单撑出过长的菜单。
+const MAX_COMMANDS: usize = 60;
 
 /// 优先列出的脚本和目标，按日常使用的顺序排列。
 const COMMON_SCRIPTS: &[&str] = &["dev", "start", "serve", "run", "build", "test", "lint"];

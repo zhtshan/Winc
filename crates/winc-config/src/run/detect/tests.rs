@@ -48,3 +48,14 @@ fn unsafe_names_are_skipped() {
     assert!(safe_name("api:check"));
     assert!(!safe_name(""));
 }
+
+/// 清单中声明的脚本超过菜单一屏时仍全部列出。
+#[test]
+fn all_declared_scripts_are_listed() {
+    let scripts: Vec<String> = (0..20).map(|i| format!(r#""s{i}": "x""#)).collect();
+    let manifest = format!(r#"{{"scripts": {{{}}}}}"#, scripts.join(","));
+    assert_eq!(
+        commands_in("all-scripts", &[("package.json", &manifest)]).len(),
+        20
+    );
+}
