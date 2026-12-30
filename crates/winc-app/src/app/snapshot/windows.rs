@@ -568,6 +568,28 @@ fn switching_keeps_the_order_of_the_window_projects() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
+/// 经「…」菜单上移项目。
+#[test]
+fn the_project_row_menu_moves_a_project_up() {
+    let (mut winc, first, a, b) = two_projects("windows-move-project");
+    open_project(&mut winc, first, &b);
+    let second = winc.keys()[1];
+    click_project(&mut winc, second, 0);
+
+    let app = winc.app(first);
+    let row = winc_layout::project_row(app.layout.projects, 1, 0.0);
+    let (_, more) = winc_layout::project_buttons(row);
+    click(app, (more.x + more.w / 2.0, more.y + more.h / 2.0));
+    app.run_menu_command(MenuCommand::ProjectMove(crate::winc::ProjectShift::Up));
+    winc.settle_for_test();
+
+    let src = a.join("src");
+    let order: Vec<_> = winc.app(first).window_projects().collect();
+    assert_eq!(order, [b.as_path(), src.as_path()]);
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
 /// 经「…」菜单移除后台项目：从列表去掉并关闭它，当前项目继续显示，磁盘上的文件保留。
 #[test]
 fn removing_a_background_project_keeps_the_current_one_and_the_files() {

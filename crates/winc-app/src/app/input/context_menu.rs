@@ -213,6 +213,8 @@ pub enum MenuCommand {
     ProjectNewWindow,
     /// 重命名项目列表中的项目。
     ProjectRename,
+    /// 把项目列表中的项目上移或下移一位。
+    ProjectMove(crate::winc::ProjectShift),
     /// 重命名项目列表中的终端。
     ProjectTerminalRename,
     /// 从项目列表中移除。

@@ -3,6 +3,7 @@
 use winc_i18n::t;
 
 use super::*;
+use crate::winc::ProjectShift;
 
 /// 返回菜单项的标题；带数据的项（最近的目录、工作树）由调用方给出标题，这里返回空串。
 pub(super) fn command_label(command: MenuCommand) -> &'static str {
@@ -27,6 +28,9 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::ProjectNewTerminal => t!("menu-project-new-terminal"),
         MenuCommand::ProjectNewWindow => t!("menu-project-new-window"),
         MenuCommand::ProjectRename => t!("menu-project-rename"),
+        MenuCommand::ProjectMove(ProjectShift::Up) => t!("menu-project-move-up"),
+        MenuCommand::ProjectMove(ProjectShift::Down) => t!("menu-project-move-down"),
+        MenuCommand::ProjectMove(ProjectShift::Top) => t!("menu-project-move-top"),
         MenuCommand::ProjectTerminalRename => t!("menu-project-terminal-rename"),
         MenuCommand::ProjectRemove => t!("menu-project-remove"),
         MenuCommand::PinRecent(true) => t!("menu-recent-pin"),

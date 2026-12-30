@@ -8,7 +8,7 @@ use super::*;
 use crate::app::input::context_menu::{MenuEntry, MenuTarget, menu_below};
 use crate::app::input::mouse::target::Target;
 use crate::app::terminal::{TabMark, TermActivity};
-use crate::winc::ProjectRequest;
+use crate::winc::{ProjectRequest, ProjectShift};
 
 /// 一个已建立的项目中要列在项目列表里的内容，由应用层提供。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -411,14 +411,32 @@ impl App {
     /// 「…」和右键菜单的各项。已经打开的项目不能再在新窗口中打开。
     pub(crate) fn project_row_menu(&self, folder: &Path) -> Vec<MenuEntry> {
         let opened = self.link.projects.iter().any(|v| v.folder == folder);
+        let (up, down) = self.project_movable(folder);
         use MenuCommand::*;
         vec![
             MenuEntry::Item(ProjectNewWindow, !opened),
+            MenuEntry::Separator,
+            MenuEntry::Item(ProjectMove(ProjectShift::Up), up),
+            MenuEntry::Item(ProjectMove(ProjectShift::Down), down),
             MenuEntry::Separator,
             MenuEntry::Item(ProjectRename, true),
             MenuEntry::Separator,
             MenuEntry::Item(ProjectRemove, true),
         ]
+    }
+
+    /// 项目 `folder` 能否上移、下移。同一仓库的项目排在一起：主项目固定在本组开头，移动它时
+    /// 整组移动；附属工作树在组内移动，到达组的边界后带动整组。
+    fn project_movable(&self, folder: &Path) -> (bool, bool) {
+        let views: Vec<&ProjectView> = self.link.projects.iter().filter(|v| v.here).collect();
+        let Some(at) = views.iter().position(|v| v.folder == folder) else {
+            return (false, false);
+        };
+        let start = views[..=at].iter().rposition(|v| !v.nested).unwrap_or(0);
+        let later_group = views[at + 1..].iter().any(|v| !v.nested);
+        let up = start > 0 || at > start + 1;
+        let down = later_group || (at > start && at + 1 < views.len());
+        (up, down)
     }
 
     /// 执行项目菜单中的命令。
@@ -439,6 +457,11 @@ impl App {
                 self.link.shared.request(request);
             }
             MenuCommand::ProjectRename => self.ask_rename_recent(folder),
+            MenuCommand::ProjectMove(shift) => {
+                if let Some(from) = from {
+                    self.request_project(ProjectRequest::Move(from, folder, shift));
+                }
+            }
             MenuCommand::ProjectRemove => {
                 if let Some(from) = from {
                     self.request_project(ProjectRequest::Remove(from, folder));
