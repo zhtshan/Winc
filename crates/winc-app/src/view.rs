@@ -161,6 +161,7 @@ fn draw_tab_drop(app: &App, frame: &mut Frame<'_>) {
 /// 快速打开卡片、提示条等浮层；设置浮层打开时覆盖整个窗口并直接返回，其余情况最后绘制悬停提示。
 pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     app.sweep_ghost_text();
+    app.link.spin_drawn.set(false);
     draw_contents(app, frame);
     draw_linux_window_border(app, frame);
 }

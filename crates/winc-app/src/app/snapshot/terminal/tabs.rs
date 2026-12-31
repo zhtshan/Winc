@@ -84,3 +84,29 @@ fn new_terminal_uses_active_file_workspace_folder() {
     let _ = std::fs::remove_dir_all(&dir_b);
     let _ = std::fs::remove_dir_all(&outside);
 }
+
+/// 截图：各种运行状态的标签图标，依次为横向标签栏、竖向列表和编辑器标签。
+///
+/// 运行：`WINC_SNAPSHOT_DIR=… cargo test -p winc-app shoot_tab_icons -- --ignored`。
+#[test]
+#[ignore = "只用于截图"]
+fn shoot_tab_icons() {
+    let dir = sample_folder("terminal-tab-icons");
+    let mut app = app_with(&dir.join("short.rs"), false);
+    show_terminal(&mut app, "");
+    for (process, title) in [("cargo", ""), ("claude", "✳ Claude Code"), ("zsh", "")] {
+        add_tab(&mut app, process, "");
+        app.terminal.tabs.last_mut().unwrap().title = title.into();
+    }
+    app.terminal.tabs[2].unseen = Some(false);
+    app.terminal.tabs[3].unseen = Some(true);
+    app.terminal.active = 0;
+    shoot(&mut app, "tab-icons-horizontal");
+    app.config.terminal_vertical_tabs = Some(true);
+    app.relayout();
+    shoot(&mut app, "tab-icons-vertical");
+    app.terminal.active = 1;
+    app.move_terminal_to_editor();
+    shoot(&mut app, "tab-icons-editor");
+    let _ = std::fs::remove_dir_all(&dir);
+}

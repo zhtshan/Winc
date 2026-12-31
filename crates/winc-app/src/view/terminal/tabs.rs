@@ -119,7 +119,6 @@ fn draw_vertical_title(app: &App, frame: &mut Frame<'_>, area: Rect, y: f32) -> 
         return area.x;
     }
     let p = &*app.palette;
-    let is_split = tab.pane_count() > 1;
     let label = split_tab_label(tab);
     let icon_w = 18.0;
     let text_w = frame.measure(Font::ui(app.fonts.ui), &label);
@@ -127,11 +126,7 @@ fn draw_vertical_title(app: &App, frame: &mut Frame<'_>, area: Rect, y: f32) -> 
     let row = Rect::new(area.x, y, w, TAB_H);
     let clip = row.intersect(area);
     let cy = row.y + row.h / 2.0;
-    if is_split {
-        draw_split_indicator(app, frame, tab, (row.x + 8.0, cy), true, clip);
-    } else {
-        icons::terminal(frame, (row.x + 8.0, cy), p.text_muted, clip);
-    }
+    draw_tab_icon(app, frame, tab, (row.x + 8.0, cy), true, clip);
     let text_rect = Rect::new(
         row.x + icon_w + 2.0,
         row.y,
@@ -188,7 +183,6 @@ fn draw_terminal_picker(
     }
     let p = &*app.palette;
     let tab = app.terminal.tab();
-    let is_split = tab.is_some_and(|t| t.pane_count() > 1);
     let label = match (tab, has_aux, active) {
         (Some(t), false, _) | (Some(t), true, true) => split_tab_label(t),
         _ => std::borrow::Cow::Borrowed(t!("terminal-tab-default-name")),
@@ -208,10 +202,10 @@ fn draw_terminal_picker(
     workspace::top_bar::draw_tab_fill(frame, p, rect, active || open, hovered, clip);
     let color = if active || open { p.text } else { p.text_muted };
     let cy = rect.y + rect.h / 2.0;
-    if let Some(t) = tab.filter(|_| is_split) {
-        draw_split_indicator(app, frame, t, (rect.x + TAB_PAD_X + 5.0, cy), active, clip);
-    } else {
-        icons::terminal(frame, (rect.x + TAB_PAD_X + 6.0, cy), p.text_muted, clip);
+    let icon = (rect.x + TAB_PAD_X + TAB_ICON / 2.0, cy);
+    match tab {
+        Some(t) => draw_tab_icon(app, frame, t, icon, active, clip),
+        None => icons::terminal(frame, icon, p.text_muted, clip),
     }
     let text_rect = Rect::new(
         rect.x + TAB_PAD_X + icon_pad,
@@ -394,6 +388,8 @@ fn draw_horizontal(
                     state,
                     color,
                 );
+                let icon = (rect.x + TAB_PAD_X + TAB_ICON / 2.0, rect.y + rect.h / 2.0);
+                icons::terminal(frame, icon, p.text_muted, clip);
             });
             x += (ghost.size + TAB_GAP) * (1.0 - t);
         }

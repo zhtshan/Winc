@@ -1,4 +1,4 @@
-//! 项目列表中终端的运行状态。
+//! 终端的运行状态，显示在终端标签和项目列表中。
 //!
 //! Claude Code 空闲时进程仍在运行，要靠它自己的报告与工作中区分：终端支持程序状态协议时它以
 //! OSC 7501 报告状态，标题不再带记号；否则只能看标题。
@@ -25,7 +25,13 @@ pub enum TermActivity {
 }
 
 impl TermTab {
-    /// 项目列表中显示的运行状态。
+    /// 标签的运行状态：拆分时取各个终端里最要紧的一个。
+    pub fn group_activity(&self) -> TermActivity {
+        let activity = self.panes().map(Self::activity).max();
+        activity.unwrap_or(TermActivity::Idle)
+    }
+
+    /// 这一个终端的运行状态。
     pub fn activity(&self) -> TermActivity {
         if self.busy().is_none() {
             return TermActivity::Idle;

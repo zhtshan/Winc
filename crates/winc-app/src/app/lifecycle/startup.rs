@@ -298,6 +298,7 @@ impl App {
                 background: false,
                 alerts: Vec::new(),
                 spin_due: None,
+                spin_drawn: Default::default(),
                 project_toggles: Vec::new(),
                 project_scroll: 0.0,
             },

@@ -141,7 +141,7 @@ fn draw_group_head(app: &mut App, frame: &mut Frame<'_>, i: usize, row: Rect, cl
     }
     let cy = row.y + row.h / 2.0;
     let color = if active { p.text } else { p.text_muted };
-    draw_split_indicator(
+    draw_tab_icon(
         app,
         frame,
         tab,
@@ -329,9 +329,9 @@ fn draw_row(
         );
     }
     let text = Rect::new(
-        row.x + 12.0,
+        row.x + 26.0,
         row.y,
-        (row.w - 12.0 - BUTTON_SMALL).max(0.0),
+        (row.w - 26.0 - BUTTON_SMALL).max(0.0),
         row.h,
     );
     if let Some((_, field)) = rename.filter(|(id, _)| *id == tab.id) {
@@ -365,15 +365,8 @@ fn draw_row(
             color,
             text.intersect(clip),
         );
-        let dot = tab.group_mark().map(|mark| super::mark_color(p, mark));
-        if let Some(color) = dot {
-            frame.rect_clipped(
-                Rect::new(row.x + 5.0, row.y + row.h / 2.0 - 2.0, 4.0, 4.0),
-                2.0,
-                color,
-                clip,
-            );
-        }
+        let icon = (row.x + 14.0, row.y + row.h / 2.0);
+        draw_tab_icon(app, frame, tab, icon, active, row.intersect(clip));
         if hovered {
             draw_row_close(app, frame, i, row, clip);
         }

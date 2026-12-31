@@ -8,7 +8,7 @@ use crate::app::workspace::panes::{PaneRects, TabDrop};
 
 impl App {
     /// 编辑器中的终端标签所在的终端栏。
-    pub(in crate::app) fn editor_terminal_group(&self, document: DocumentId) -> Option<usize> {
+    pub(crate) fn editor_terminal_group(&self, document: DocumentId) -> Option<usize> {
         self.terminal
             .groups
             .iter()

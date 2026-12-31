@@ -36,7 +36,7 @@ pub(crate) struct ProjectTerminal {
     pub mark: Option<TabMark>,
 }
 
-/// 列表中运行状态图标两帧的间隔。长时间运行的程序会持续重绘，间隔取得比动画帧长。
+/// 列表和终端标签上运行状态图标两帧的间隔。长时间运行的程序会持续重绘，间隔取得比动画帧长。
 const SPIN_FRAME: Duration = Duration::from_millis(80);
 
 /// 项目列表中的一行。
@@ -363,11 +363,11 @@ impl App {
                 .is_some_and(|(id, _)| *id == t.id)
     }
 
-    /// 列表中有运行中的终端时按 [`SPIN_FRAME`] 重绘，返回下一次要醒来的时刻。
+    /// 列表中有运行中的终端，或终端标签上画着运行状态图标时按 [`SPIN_FRAME`] 重绘，返回下一次要醒来的时刻。
     pub(crate) fn project_spin_tick(&mut self, now: Instant) -> Option<Instant> {
-        let spinning = self.window.handle.is_some()
-            && self.layout.projects.w > 0.0
+        let listed = self.layout.projects.w > 0.0
             && (self.link.projects.iter()).any(|v| self.project_busy(&v.folder));
+        let spinning = self.window.handle.is_some() && (listed || self.link.spin_drawn.get());
         if !spinning {
             self.link.spin_due = None;
             return None;

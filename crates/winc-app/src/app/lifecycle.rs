@@ -210,8 +210,10 @@ pub(crate) struct AppLink {
     pub(crate) background: bool,
     /// 后台项目中终端要用户知道的事，等应用层转给正在显示的项目。响铃没有文字，为 `None`。
     pub(crate) alerts: Vec<Option<String>>,
-    /// 项目列表运行状态图标下一次重绘的时刻；没有运行中的终端时为 `None`。
+    /// 运行状态图标下一次重绘的时刻；没有运行中的终端时为 `None`。
     pub(crate) spin_due: Option<std::time::Instant>,
+    /// 上一帧是否在终端标签上画了转动的运行状态图标。
+    pub(crate) spin_drawn: std::cell::Cell<bool>,
     /// 上一帧项目列表中各展开、收起箭头的行号和位置。
     pub(crate) project_toggles: Vec<(usize, cpui_render::Rect)>,
     /// 项目列表向上滚动的距离（逻辑像素），读取时经 `App::project_scroll` 限制上限。

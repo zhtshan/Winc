@@ -852,11 +852,9 @@ impl App {
         &self,
     ) -> impl Iterator<Item = (u16, &str, TermActivity, Option<TabMark>)> {
         (self.terminal.all_tabs()).map(|tab| {
-            let activity = tab.panes().map(TermTab::activity).max();
             // 运行中由图标表示，不另加状态点。
             let mark = tab.group_mark().filter(|&mark| mark != TabMark::Busy);
-            let activity = activity.unwrap_or(TermActivity::Idle);
-            (tab.id, tab.label(), activity, mark)
+            (tab.id, tab.label(), tab.group_activity(), mark)
         })
     }
 

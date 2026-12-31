@@ -14,7 +14,10 @@ mod grid;
 mod list;
 mod powerline;
 mod problems;
+mod tab_icon;
 mod tabs;
+
+pub(in crate::view) use tab_icon::draw_tab_icon;
 
 /// 返回底部状态栏使用的调试状态胶囊（不含异常原因后缀）。
 pub(in crate::view) fn debug_status_badge(app: &App) -> Option<(String, Color, Color, Color)> {
@@ -42,11 +45,11 @@ use winc_theme::{BUTTON, BUTTON_GAP, BUTTON_SMALL, RADIUS_TAB, TOGGLE_W, readabl
 const TAB_H: f32 = winc_theme::TAB_HEIGHT;
 /// 标签左内边距（逻辑像素），与编辑区标签相同。
 pub(super) const TAB_PAD_X: f32 = 10.0;
-/// 状态点的直径（逻辑像素），与编辑区标签的未保存圆点相同。
-const TAB_DOT: f32 = 6.0;
-/// 终端标签文字离左沿的距离（逻辑像素）：左内边距、状态点、间隔 6。状态点的位置总是留着，
+/// 标签图标占的宽度（逻辑像素），与编辑区标签的文件图标相同。
+const TAB_ICON: f32 = icons::FILE_WIDTH;
+/// 终端标签文字离左沿的距离（逻辑像素）：左内边距、图标、间隔 7。各种图标占的宽度相同，
 /// 状态变化时标签宽度不变。
-pub(super) const TAB_TEXT_X: f32 = TAB_PAD_X + TAB_DOT + 6.0;
+pub(super) const TAB_TEXT_X: f32 = TAB_PAD_X + TAB_ICON + 7.0;
 /// 名字宽 `text`、文字左起 `text_x`（逻辑像素）的标签需要的宽度：名字向上取整，使标签宽度
 /// 和名字可用的宽度都是整数逻辑像素，小数缩放下名字也不会因为舍入少一点点而被省略。
 pub(super) fn tab_width(text: f32, text_x: f32) -> f32 {
@@ -1200,7 +1203,7 @@ fn draw_tab_rename(
         .filter(|caret| caret.w > 0.0 && caret.h > 0.0)
 }
 
-/// 第 `i` 个终端标签：底色、名字、未查看的命令结束小点、关闭按钮，记录各处的命中区域。
+/// 第 `i` 个终端标签：底色、运行状态图标、名字、关闭按钮，记录各处的命中区域。
 ///
 /// 正在改这个标签的名字（`rename`）时名字换成输入框，返回输入框的光标。
 fn draw_terminal_tab(
@@ -1220,7 +1223,6 @@ fn draw_terminal_tab(
     }
     let active = i == app.terminal.active && !app.aux_tab_shown_in_group(app.terminal.group_at);
     let hovered = matches!(app.pointer.hover, Hover::TerminalHeader(HeaderHit::Tab(j) | HeaderHit::Close(j)) if j == i);
-    let is_split = tab.pane_count() > 1;
     let display = split_tab_label(tab);
     let text_x = TAB_TEXT_X;
     // 字色和编辑区的标签一样：正在看的用正文色，不管焦点在不在面板上。
@@ -1251,25 +1253,8 @@ fn draw_terminal_tab(
             color,
         );
     }
-    // 拆分标签左侧画迷你焦点指示条（2–4 个分屏）或 2×2 瓦片网格（5+ 分屏）；未拆分标签保留状态圆点。
-    if is_split {
-        draw_split_indicator(
-            app,
-            frame,
-            tab,
-            (rect.x + TAB_PAD_X + 4.0, rect.y + rect.h / 2.0),
-            active,
-            clip,
-        );
-    } else if let Some(dot) = tab.group_mark().map(|mark| mark_color(p, mark)) {
-        let at = Rect::new(
-            rect.x + 10.0,
-            rect.y + (rect.h - TAB_DOT) / 2.0,
-            TAB_DOT,
-            TAB_DOT,
-        );
-        frame.rect_clipped(at, TAB_DOT / 2.0, dot, clip);
-    }
+    let icon = (rect.x + TAB_PAD_X + TAB_ICON / 2.0, rect.y + rect.h / 2.0);
+    draw_tab_icon(app, frame, tab, icon, active, clip);
     let close = workspace::top_bar::tab_close(rect);
     if active || hovered {
         let on = app.pointer.hover == Hover::TerminalHeader(HeaderHit::Close(i));

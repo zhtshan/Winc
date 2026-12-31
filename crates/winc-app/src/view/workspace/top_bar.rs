@@ -710,12 +710,12 @@ fn draw_tab(
         icons::git(frame, c, 1.0, p.accent, view);
         icon.0 + icons::FILE_WIDTH + 7.0
     } else if doc.terminal {
-        icons::terminal(
-            frame,
-            (icon.0 + icons::FILE_WIDTH / 2.0, icon.1),
-            p.text_muted,
-            view,
-        );
+        let c = (icon.0 + icons::FILE_WIDTH / 2.0, icon.1);
+        let group = app.editor_terminal_group(doc.id);
+        match group.and_then(|at| app.terminal.group_tabs(at).first()) {
+            Some(tab) => crate::view::terminal::draw_tab_icon(app, frame, tab, c, active, view),
+            None => icons::terminal(frame, c, p.text_muted, view),
+        }
         icon.0 + icons::FILE_WIDTH + 7.0
     } else if is_page(doc) {
         let c = (icon.0 + icons::FILE_WIDTH / 2.0, icon.1);
