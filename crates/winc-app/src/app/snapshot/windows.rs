@@ -5,7 +5,9 @@
 //! （`settle_for_test`）。
 
 use super::*;
+#[cfg(unix)]
 use crate::app::input::context_menu::MenuEntry;
+#[cfg(unix)]
 use crate::app::workspace::project_list::ProjectRow;
 use crate::winc::{Request, Winc};
 
@@ -594,6 +596,7 @@ fn the_project_row_menu_moves_a_project_up() {
 
 /// 从项目菜单给后台项目新建工作树：先切到该项目，读到仓库状态后打开对话框；建好后加入列表
 /// 并显示，原来的项目和终端都留着。
+#[cfg(unix)]
 #[test]
 fn a_worktree_created_from_the_project_menu_joins_the_list() {
     let (mut winc, first, a, b) = two_projects("windows-new-worktree");
@@ -645,6 +648,7 @@ fn a_worktree_created_from_the_project_menu_joins_the_list() {
 
 /// 项目是仓库的子目录时，新工作树打开相同位置的子目录并排在原项目下，同一仓库的其他子目录不
 /// 归在一起；起点中没有该子目录时打开根目录并说明。子目录开着时不能移除所在的工作树。
+#[cfg(unix)]
 #[test]
 fn a_worktree_of_a_subfolder_project_opens_the_same_subfolder() {
     let (mut winc, first, a, b) = two_projects("windows-subfolder-worktree");

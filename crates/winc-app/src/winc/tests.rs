@@ -26,12 +26,14 @@ impl Winc {
     }
 
     /// 测试用：开着项目 `folder` 的窗口的编号。
+    #[cfg(unix)]
     pub(crate) fn project_key_for_test(&self, folder: &Path) -> WindowKey {
         let found = (self.windows.iter()).find(|slot| slot.project() == Some(folder));
         found.expect("没有打开这个项目").key
     }
 
     /// 测试用：第一个正在显示的项目的编号。
+    #[cfg(unix)]
     pub(crate) fn shown_for_test(&self) -> WindowKey {
         let found = self.windows.iter().find(|slot| slot.shown);
         found.expect("没有显示的窗口").key
