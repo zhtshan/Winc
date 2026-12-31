@@ -163,6 +163,21 @@ impl Shared {
         found.map(|(key, _)| *key)
     }
 
+    /// 除 `except` 以外的窗口开着的目录中，`folder` 本身或位于其中的一个；路径的比较同
+    /// [`Self::window_with`]。
+    pub fn root_inside(&self, folder: &Path, except: Option<WindowKey>) -> Option<PathBuf> {
+        let roots = self.roots.borrow();
+        let real = winc_config::files::canonicalize(folder).ok();
+        let inside = |root: &Path| {
+            root.starts_with(folder)
+                || real.as_ref().is_some_and(|real| {
+                    winc_config::files::canonicalize(root).is_ok_and(|r| r.starts_with(real))
+                })
+        };
+        let found = (roots.iter()).find(|(key, root)| Some(*key) != except && inside(root));
+        found.map(|(_, root)| root.clone())
+    }
+
     /// 各窗口开着的目录，连同它们规范化后的路径（[`Self::window_with`] 认作同一个目录的写法），
     /// 以及打开的项目文件：现场以项目文件为键（见 `App::session_key`）。
     pub fn open_roots(&self) -> Vec<PathBuf> {

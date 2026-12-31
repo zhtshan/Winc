@@ -199,7 +199,7 @@ pub(crate) struct FormDialog {
     pub folder: Option<PathBuf>,
     /// 是否复制配置 `git.worktreeCopy` 匹配的被忽略的文件。
     pub copy: bool,
-    /// 工作树建好以后在新窗口打开（`false` 是当前窗口换过去）。
+    /// 工作树建好以后在新窗口打开；`false` 是在当前窗口打开，有项目列表时加入列表。
     pub new_window: bool,
     /// 分支建好以后签出它。
     pub checkout: bool,

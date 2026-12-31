@@ -408,13 +408,21 @@ impl App {
         }
     }
 
-    /// 「…」和右键菜单的各项。已经打开的项目不能再在新窗口中打开。
+    /// 「…」和右键菜单的各项。已经打开的项目不能再在新窗口中打开；不在本机 Git 仓库中的项目不列出
+    /// 新建工作树，Git 模块关闭时也不列出。
     pub(crate) fn project_row_menu(&self, folder: &Path) -> Vec<MenuEntry> {
-        let opened = self.link.projects.iter().any(|v| v.folder == folder);
+        let view = self.link.projects.iter().find(|v| v.folder == folder);
+        // 项目可以是仓库的子目录，因此逐级向上找。远端目录的查找会阻塞界面线程，不列出。
+        let repository = self.git_enabled()
+            && !winc_backend::is_remote(folder)
+            && winc_editor::git::find_root(folder).is_some();
         let (up, down) = self.project_movable(folder);
         use MenuCommand::*;
-        vec![
-            MenuEntry::Item(ProjectNewWindow, !opened),
+        let mut menu = vec![MenuEntry::Item(ProjectNewWindow, view.is_none())];
+        if repository {
+            menu.push(MenuEntry::Item(NewWorktree, true));
+        }
+        menu.extend([
             MenuEntry::Separator,
             MenuEntry::Item(ProjectMove(ProjectShift::Up), up),
             MenuEntry::Item(ProjectMove(ProjectShift::Down), down),
@@ -422,7 +430,8 @@ impl App {
             MenuEntry::Item(ProjectRename, true),
             MenuEntry::Separator,
             MenuEntry::Item(ProjectRemove, true),
-        ]
+        ]);
+        menu
     }
 
     /// 项目 `folder` 能否上移、下移。同一仓库的项目排在一起：主项目固定在本组开头，移动它时
@@ -457,6 +466,11 @@ impl App {
                 self.link.shared.request(request);
             }
             MenuCommand::ProjectRename => self.ask_rename_recent(folder),
+            MenuCommand::NewWorktree => {
+                if let Some(from) = from {
+                    self.request_project(ProjectRequest::NewWorktree(from, folder));
+                }
+            }
             MenuCommand::ProjectMove(shift) => {
                 if let Some(from) = from {
                     self.request_project(ProjectRequest::Move(from, folder, shift));
@@ -468,6 +482,14 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// 发起切换之后提示 `message`：显示在切换后正在显示的项目上，本项目可能已转入后台。
+    pub(in crate::app) fn notify_shown_project(&mut self, message: String) {
+        match self.link.key {
+            Some(from) => self.request_project(ProjectRequest::Notice(from, message)),
+            None => self.notify(crate::app::NoticeKind::Info, message),
         }
     }
 

@@ -5,6 +5,7 @@
 //! （`settle_for_test`）。
 
 use super::*;
+use crate::app::input::context_menu::MenuEntry;
 use crate::winc::{Request, Winc};
 
 /// 两个窗口：第一个开着 `name` 目录里的 `src/main.rs`，第二个在开始页。
@@ -588,6 +589,119 @@ fn the_project_row_menu_moves_a_project_up() {
     assert_eq!(order, [b.as_path(), src.as_path()]);
     let _ = std::fs::remove_dir_all(&a);
     let _ = std::fs::remove_dir_all(&b);
+}
+
+/// 从项目菜单给后台项目新建工作树：先切到该项目，读到仓库状态后打开对话框；建好后加入列表
+/// 并显示，原来的项目和终端都留着。
+#[test]
+fn a_worktree_created_from_the_project_menu_joins_the_list() {
+    let (mut winc, first, a, b) = two_projects("windows-new-worktree");
+    if !super::git::make_repo(&b) {
+        return;
+    }
+    winc.app(first).config.git_enabled = Some(true);
+    open_project(&mut winc, first, &b);
+    let second = winc.keys()[1];
+    super::terminal::show_terminal(winc.app(second), "");
+    winc.app(second).terminal.tabs[0].process = "vim".into();
+    click_project(&mut winc, second, 0);
+
+    let app = winc.app(first);
+    let has_item = |app: &App, folder: &Path| {
+        let menu = app.project_row_menu(folder);
+        menu.contains(&MenuEntry::Item(MenuCommand::NewWorktree, true))
+    };
+    assert!(has_item(app, &b) && !has_item(app, &a.join("src")));
+    assert!(has_item(app, &b.join("src")), "仓库的子目录也能新建");
+    app.run_project_command(MenuCommand::NewWorktree, b.clone());
+    winc.settle_for_test();
+    let app = winc.app(second);
+    super::git::git_wait(app, |app| app.overlays.form_dialog.is_some());
+    let dialog = app.overlays.form_dialog.as_mut().unwrap();
+    dialog.name.set_text("feat-x");
+    let dir = app.new_worktree_dir("feat-x").unwrap();
+    app.submit_form_dialog();
+    super::git::git_wait(app, |app| app.overlays.form_dialog.is_none());
+    winc.settle_for_test();
+    // 新项目排进来之后再按仓库归组。
+    winc.settle_for_test();
+
+    let shown = *winc
+        .keys()
+        .iter()
+        .find(|k| ![first, second].contains(k))
+        .unwrap();
+    let app = winc.app(shown);
+    assert!(app.frame.renderer.is_some());
+    let listed: Vec<_> = app.window_projects().map(Path::to_path_buf).collect();
+    assert_eq!(listed, [a.join("src"), b.clone(), dir.clone()]);
+    assert_eq!(app.project_checkout(&dir), (Some("feat-x"), true));
+    assert_eq!(winc.app(second).terminal.tabs[0].process, "vim");
+    for dir in [&a, &b, dir.parent().unwrap()] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// 项目是仓库的子目录时，新工作树打开相同位置的子目录并排在原项目下，同一仓库的其他子目录不
+/// 归在一起；起点中没有该子目录时打开根目录并说明。子目录开着时不能移除所在的工作树。
+#[test]
+fn a_worktree_of_a_subfolder_project_opens_the_same_subfolder() {
+    let (mut winc, first, a, b) = two_projects("windows-subfolder-worktree");
+    if !super::git::make_repo(&b) {
+        return;
+    }
+    winc.app(first).config.git_enabled = Some(true);
+    let (project, sibling) = (b.join("app"), b.join("other"));
+    for dir in [&project, &sibling] {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "a\n").unwrap();
+    }
+    super::git::git_in(&b, &["branch", "old"]);
+    super::git::git_in(&b, &["add", "-A"]);
+    super::git::git_in(&b, &["commit", "-q", "-m", "子目录"]);
+    open_project(&mut winc, first, &project);
+    let main = winc.project_key_for_test(&project);
+    open_project(&mut winc, main, &sibling);
+
+    // 名称是已有的分支时签出它：`old` 中没有这个子目录。
+    let mut create = |name: &str| {
+        let shown = winc.shown_for_test();
+        let app = winc.app(shown);
+        app.run_project_command(MenuCommand::NewWorktree, project.clone());
+        winc.settle_for_test();
+        let app = winc.app(main);
+        super::git::git_wait(app, |app| app.overlays.form_dialog.is_some());
+        let dialog = app.overlays.form_dialog.as_mut().unwrap();
+        dialog.name.set_text(name);
+        let dir = app.new_worktree_dir(name).unwrap();
+        app.submit_form_dialog();
+        super::git::git_wait(app, |app| app.overlays.form_dialog.is_none());
+        winc.settle_for_test();
+        winc.settle_for_test();
+        dir
+    };
+    let new = create("feat-x");
+    let old = create("old");
+
+    let shown = winc.shown_for_test();
+    let app = winc.app(shown);
+    assert_eq!(app.editor.root(), Some(old.as_path()));
+    assert!(app.notices.take_text().unwrap().contains("app"));
+    let opened = new.join("app");
+    let listed: Vec<_> = app.window_projects().map(Path::to_path_buf).collect();
+    let at = |folder: &Path| listed.iter().position(|f| f == folder).unwrap();
+    assert_eq!(at(&opened), at(&project) + 1);
+    assert_eq!(app.project_checkout(&opened), (Some("feat-x"), true));
+    assert!(!app.project_checkout(&sibling).1 && !app.project_checkout(&old).1);
+
+    let app = winc.app(main);
+    super::git::git_wait(app, |app| app.git.worktrees.len() == 3);
+    let i = app.git.worktrees.iter().position(|w| w.path == new);
+    app.remove_worktree(i.unwrap());
+    assert!(app.git.branch.running.is_none() && new.exists());
+    for dir in [&a, &b, new.parent().unwrap()] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 /// 经「…」菜单移除后台项目：从列表去掉并关闭它，当前项目继续显示，磁盘上的文件保留。

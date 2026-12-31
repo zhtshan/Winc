@@ -161,7 +161,7 @@ impl App {
     ///
     /// 提供项目列表且已开着目录时，`target` 作为另一个项目加入列表并显示，原项目转入后台，
     /// 标签和终端保持不变，因此无须确认；否则同 [`Self::switch_folder`]。
-    fn open_in_this_window(&mut self, target: &Path) {
+    pub(in crate::app) fn open_in_this_window(&mut self, target: &Path) {
         if self.project_list_offered() && self.editor.root().is_some() {
             self.add_picked_project(target.to_path_buf());
         } else {

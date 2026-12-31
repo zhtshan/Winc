@@ -93,8 +93,37 @@ pub(in crate::app) struct Created {
     pub(in crate::app) dir: PathBuf,
     /// 签出的分支，游离地签出提交时为 `None`。
     pub(in crate::app) branch: Option<String>,
+    /// 建好后打开的位置。
+    pub(super) landing: Landing,
     /// 是否在新窗口打开，否则当前窗口换过去。
     new_window: bool,
+}
+
+/// 打开工作树时进入的目录：项目是仓库的子目录时为工作树中相同位置的子目录。
+pub(super) struct Landing {
+    /// 要打开的目录。
+    folder: PathBuf,
+    /// 工作树中没有对应的子目录、改为打开根目录时，缺少的子目录（相对仓库根目录）。
+    missing: Option<PathBuf>,
+}
+
+impl Landing {
+    /// 工作树 `worktree` 中与 `inside`（相对仓库根目录）对应的目录。
+    ///
+    /// 要访问文件系统，远端的工作树不能在界面线程上调用。
+    fn find(worktree: &Path, inside: Option<PathBuf>) -> Self {
+        let folder = inside.as_ref().map(|inside| worktree.join(inside));
+        match folder.filter(|folder| winc_backend::fs::is_dir(folder)) {
+            Some(folder) => Self {
+                folder,
+                missing: None,
+            },
+            None => Self {
+                folder: worktree.to_path_buf(),
+                missing: inside,
+            },
+        }
+    }
 }
 
 /// 检查完、等着确认移除的工作树。
@@ -202,10 +231,54 @@ impl App {
         let Some(path) = self.git.worktrees.get(i).map(|w| w.path.clone()) else {
             return;
         };
+        // 在界面线程上不能查远端的目录，远端的工作树打开根目录。
+        let inside = self.project_in_repository();
+        let inside = inside.filter(|_| !winc_backend::is_remote(&path));
+        self.open_landing(Landing::find(&path, inside), new_window);
+    }
+
+    /// 本项目的目录相对当前仓库根目录的位置；就是根目录或不在当前仓库中时为 `None`。
+    fn project_in_repository(&self) -> Option<PathBuf> {
+        let root = self.editor.root()?;
+        let inside = root.strip_prefix(self.git.root.as_deref()?).ok()?;
+        (!inside.as_os_str().is_empty()).then(|| inside.to_path_buf())
+    }
+
+    /// 打开工作树中的目录 `landing`；没有对应的子目录时说明改为打开了根目录。
+    pub(super) fn open_landing(&mut self, landing: Landing, new_window: bool) {
+        let Landing { folder, missing } = landing;
         if new_window {
-            self.open_in_new_window(&path);
+            self.open_in_new_window(&folder);
         } else {
-            self.switch_folder(&path);
+            self.open_in_this_window(&folder);
+        }
+        if let Some(missing) = missing {
+            let name = winc_editor::display_name(&folder);
+            let missing = missing.display().to_string();
+            self.notify_shown_project(t!(
+                "git-worktree-subfolder-missing",
+                name = name,
+                folder = missing
+            ));
+        }
+    }
+
+    /// 为本项目打开新建工作树对话框。项目刚打开、还没有读到仓库状态时，读到后再打开。
+    pub(crate) fn ask_new_worktree(&mut self) {
+        // 目录里有多个仓库时当前仓库可能是别的，工作树要建在项目所在的仓库里。
+        if let Some(repo) = self.editor.root().and_then(winc_editor::git::find_root) {
+            self.git_set_root(Some(repo));
+        }
+        self.git.worktree_wanted = true;
+        if self.git.status.is_some() {
+            self.open_wanted_worktree_dialog();
+        }
+    }
+
+    /// 打开等待仓库状态的新建工作树对话框；等待期间项目已转入后台时放弃。
+    pub(super) fn open_wanted_worktree_dialog(&mut self) {
+        if std::mem::take(&mut self.git.worktree_wanted) && self.frame.renderer.is_some() {
+            self.open_worktree_dialog();
         }
     }
 
@@ -484,7 +557,8 @@ impl App {
     }
 
     /// 在后台用 `add` 建好工作树 `dir`，再复制匹配 `globs`（配置 `git.worktreeCopy`）的被忽略的
-    /// 文件，做完打开它：`new_window` 时在新窗口，否则当前窗口换过去。
+    /// 文件，做完打开它（项目是仓库的子目录时打开其中对应的子目录）：`new_window` 时在新窗口，
+    /// 否则当前窗口换过去。
     pub(super) fn add_worktree(
         &mut self,
         what: String,
@@ -493,6 +567,7 @@ impl App {
         new_window: bool,
         add: impl FnOnce(&winc_editor::git::Git, &Path) -> Result<String, String> + Send + 'static,
     ) {
+        let inside = self.project_in_repository();
         self.git_operate_then(what, move |git, root| {
             add(git, root)?;
             let cancel = winc_editor::format::Cancel::default();
@@ -504,6 +579,7 @@ impl App {
             };
             let branch = git.current_branch(&dir, &cancel);
             let created = Created {
+                landing: Landing::find(&dir, inside),
                 dir,
                 branch,
                 new_window,
@@ -537,10 +613,11 @@ impl App {
             Then::Created(created) => {
                 let repository = self.git.root.clone();
                 self.code_worktree_created(repository.as_deref(), &created);
-                if !created.new_window {
-                    return self.switch_folder(&created.dir);
+                self.open_landing(created.landing, created.new_window);
+                // 有项目列表时本项目只是转入后台，仍要重新取工作树列表。
+                if !created.new_window && !self.project_list_offered() {
+                    return;
                 }
-                self.open_in_new_window(&created.dir);
             }
             Then::Rescan => return self.git_folder_changed(),
         }
@@ -565,13 +642,9 @@ impl App {
             return;
         }
         let name = worktree_name(&worktree);
-        if self
-            .link
-            .shared
-            .window_with(&worktree.path, self.link.key)
-            .is_some()
-        {
-            self.ask_close_worktree_window(&name, &worktree.path);
+        let shared = &self.link.shared;
+        if let Some(open) = shared.root_inside(&worktree.path, self.link.key) {
+            self.ask_close_worktree_window(&name, &open);
             return;
         }
         let what = t!("git-op-check-worktree", name = name.as_str());
@@ -591,7 +664,8 @@ impl App {
         });
     }
 
-    /// 要移除的工作树在另一个窗口里开着：请用户先关闭那个窗口，可以直接切过去。
+    /// 要移除的工作树在另一个窗口里开着（打开的是它或其中的目录 `path`）：请用户先关闭那个
+    /// 窗口，可以直接切过去。
     fn ask_close_worktree_window(&mut self, name: &str, path: &Path) {
         if self.window.handle.is_some() {
             let message = t!("git-worktree-open-elsewhere", name = name);
@@ -700,8 +774,8 @@ impl App {
         }
         let name = worktree_name(&self.git.worktrees[i]);
         // 确认框弹着的时候在另一个窗口里打开了它。
-        if self.link.shared.window_with(path, self.link.key).is_some() {
-            self.ask_close_worktree_window(&name, path);
+        if let Some(open) = self.link.shared.root_inside(path, self.link.key) {
+            self.ask_close_worktree_window(&name, &open);
             return;
         }
         // 远端主机上的目录留给下面的 `git worktree remove --force` 删除。

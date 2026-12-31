@@ -26,6 +26,10 @@ pub enum ProjectRequest {
     RenameTerminal(WindowKey, PathBuf, u16),
     /// 关闭项目中编号指定的终端。
     CloseTerminal(WindowKey, PathBuf, u16),
+    /// 显示项目并打开新建工作树对话框。
+    NewWorktree(WindowKey, PathBuf),
+    /// 在所在系统窗口正在显示的项目上提示一条消息。
+    Notice(WindowKey, String),
     /// 从列表中移除项目。
     Remove(WindowKey, PathBuf),
     /// 关闭系统窗口，含组内的后台项目。
@@ -106,6 +110,14 @@ impl Winc {
             ProjectRequest::CloseTerminal(from, folder, id) => {
                 self.close_project_terminal(from, folder, id)
             }
+            ProjectRequest::NewWorktree(from, folder) => self.new_project_worktree(from, folder),
+            ProjectRequest::Notice(from, message) => {
+                let group = self.slot(from)?.group;
+                let shown = self.shown_in(group)?;
+                self.by_key(shown)?
+                    .notify(crate::app::NoticeKind::Info, message);
+                None
+            }
             ProjectRequest::Remove(from, folder) => self.remove_project(from, folder),
             ProjectRequest::Move(from, folder, shift) => {
                 self.move_project(from, &folder, shift);
@@ -160,6 +172,17 @@ impl Winc {
         // 没能切过去时不改名字：后台项目没有窗口，看不到输入框。
         if self.slot(key).is_some_and(|slot| slot.shown) {
             self.by_key(key)?.rename_project_terminal(id);
+        }
+        request
+    }
+
+    /// 切到项目 `folder` 并打开新建工作树对话框。
+    fn new_project_worktree(&mut self, from: WindowKey, folder: PathBuf) -> Option<Request> {
+        let request = self.show_project(from, folder.clone());
+        // 没能切过去时不打开对话框：后台项目没有窗口，看不到它。
+        let key = self.project_window(&folder)?;
+        if self.slot(key).is_some_and(|slot| slot.shown) {
+            self.by_key(key)?.ask_new_worktree();
         }
         request
     }

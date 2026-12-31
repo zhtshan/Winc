@@ -223,6 +223,7 @@ git-worktree-merged = 已合并
 git-worktree-detached = { $oid }（分离 HEAD）
 git-worktree-missing = 目录已不存在
 git-worktree-copied-ignored = 已复制 { $count } 个被忽略的文件
+git-worktree-subfolder-missing = 工作树「{ $name }」中没有「{ $folder }」，已打开工作树的根目录
 git-worktree-open-ask = 要在哪个窗口打开工作树「{ $name }」？
 git-worktree-open-ask-detail = 在此窗口打开会关闭当前的标签页和终端，并换成该工作树的。
 git-worktree-open-new-window = 在新窗口打开

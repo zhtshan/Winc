@@ -1,22 +1,29 @@
 //! 项目列表中各项目签出的分支，以及同一仓库的项目排在一起。
 //!
+//! 项目可以是仓库的子目录：各工作树中相同位置的子目录排在一起，同一仓库的不同子目录互不相干。
+//!
 //! 只读取本机目录中 `.git` 下的文件；远端项目读取会阻塞界面线程，不归组也不显示分支。
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use winc_editor::git::{Checkout, checkout};
+use winc_editor::git::{Checkout, checkout, find_root};
 
 use super::{Slot, Winc, WindowKey};
 
 /// 分支信息的有效时间：终端中切换分支后，过了这段时间的下一个事件重新读取。
 const FRESH: Duration = Duration::from_secs(2);
 
+/// 排在一起的依据：仓库共用的 `git` 目录，和项目目录在工作树中的位置。
+type Place<'a> = (&'a Path, &'a Path);
+
 /// 一个目录上次读到的内容。
 struct Entry {
     at: Instant,
     checkout: Option<Checkout>,
+    /// 目录相对工作树根目录的位置，就是根目录时为空。
+    inside: PathBuf,
 }
 
 /// 按项目目录缓存的签出信息。
@@ -28,9 +35,10 @@ impl Checkouts {
         self.0.get(root)?.checkout.as_ref().map(BranchOf)
     }
 
-    /// 目录所在仓库的共用 `git` 目录。
-    pub(super) fn repo_of(&self, root: &Path) -> Option<&Path> {
-        Some(self.0.get(root)?.checkout.as_ref()?.repo.as_path())
+    /// 目录所在仓库的共用 `git` 目录，和目录在工作树中的位置：两者都相同的项目排在一起。
+    pub(super) fn repo_of(&self, root: &Path) -> Option<Place<'_>> {
+        let entry = self.0.get(root)?;
+        Some((entry.checkout.as_ref()?.repo.as_path(), &entry.inside))
     }
 
     fn main(&self, root: &Path) -> bool {
@@ -61,21 +69,24 @@ impl Winc {
             if fresh.is_some_and(|entry| now.duration_since(entry.at) < FRESH) {
                 continue;
             }
+            let top = find_root(root);
+            let inside = top.as_ref().and_then(|top| root.strip_prefix(top).ok());
             let entry = Entry {
                 at: now,
-                checkout: checkout(root),
+                checkout: top.as_deref().and_then(checkout),
+                inside: inside.map(Path::to_path_buf).unwrap_or_default(),
             };
             self.checkouts.0.insert(root.to_path_buf(), entry);
         }
     }
 
-    fn repo_of(&self, slot: &Slot) -> Option<&Path> {
+    fn repo_of(&self, slot: &Slot) -> Option<Place<'_>> {
         self.checkouts.repo_of(slot.root()?)
     }
 
     /// 组 `group` 中的项目按仓库分成的各段：段按其中最靠前的项目排列，段内主工作树在前。
     pub(super) fn repo_blocks(&self, group: WindowKey) -> Vec<Vec<WindowKey>> {
-        let mut blocks: Vec<(Option<&Path>, Vec<&Slot>)> = Vec::new();
+        let mut blocks: Vec<(Option<Place<'_>>, Vec<&Slot>)> = Vec::new();
         for slot in self.windows.iter().filter(|slot| slot.group == group) {
             let repo = self.repo_of(slot);
             let same = blocks

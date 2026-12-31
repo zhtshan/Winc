@@ -358,7 +358,7 @@ fn choose_in_branch_menu(app: &mut App, command: crate::app::MenuCommand) {
 /// 轮询 Git 的后台结果（状态、提交、分支操作），直到 `done` 成立；超过 10 秒时 panic。
 ///
 /// 这些结果在后台线程上完成，机器繁忙时晚于测试的下一步。
-fn git_wait(app: &mut App, done: impl Fn(&App) -> bool) {
+pub(super) fn git_wait(app: &mut App, done: impl Fn(&App) -> bool) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let mut wait_ms = 1;
     while !done(app) {

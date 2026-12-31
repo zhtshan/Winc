@@ -1268,7 +1268,7 @@ impl App {
                             Then::Open(path, _) => self.open_in_new_window(&path),
                             Then::Created(created) => {
                                 self.code_worktree_created(Some(&root), &created);
-                                self.open_in_new_window(&created.dir);
+                                self.open_landing(created.landing, true);
                             }
                             _ => {}
                         }

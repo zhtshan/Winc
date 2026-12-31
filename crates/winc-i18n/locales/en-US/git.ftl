@@ -241,6 +241,7 @@ git-worktree-copied-ignored = { $count ->
     [one] Copied { $count } ignored file
    *[other] Copied { $count } ignored files
 }
+git-worktree-subfolder-missing = “{ $folder }” does not exist in worktree “{ $name }”, so the worktree root was opened
 git-worktree-open-ask = Open worktree “{ $name }” in which window?
 git-worktree-open-ask-detail = Opening it in this window closes the current tabs and terminals and replaces them with the worktree’s.
 git-worktree-open-new-window = New Window

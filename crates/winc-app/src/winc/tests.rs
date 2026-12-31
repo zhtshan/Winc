@@ -25,6 +25,18 @@ impl Winc {
         self.windows.iter().map(|slot| slot.key).collect()
     }
 
+    /// 测试用：开着项目 `folder` 的窗口的编号。
+    pub(crate) fn project_key_for_test(&self, folder: &Path) -> WindowKey {
+        let found = (self.windows.iter()).find(|slot| slot.project() == Some(folder));
+        found.expect("没有打开这个项目").key
+    }
+
+    /// 测试用：第一个正在显示的项目的编号。
+    pub(crate) fn shown_for_test(&self) -> WindowKey {
+        let found = self.windows.iter().find(|slot| slot.shown);
+        found.expect("没有显示的窗口").key
+    }
+
     /// 测试用：把当前窗口设为 `key`，与窗口获得焦点时相同。
     pub(crate) fn set_active(&mut self, key: WindowKey) {
         self.activate(key);

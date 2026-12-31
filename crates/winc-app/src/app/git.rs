@@ -416,6 +416,8 @@ pub(crate) struct GitState {
     pub(super) tool: SharedGit,
     /// 最近一次成功的 `git status`。
     pub status: Option<Status>,
+    /// 读到状态后要打开新建工作树对话框，见 [`App::ask_new_worktree`]。
+    worktree_wanted: bool,
     /// 本地和远程分支（本地分支在前），与状态一起刷新。
     pub branches: Vec<Branch>,
     /// 当前仓库的各个标签，最近创建的在前；分支选择器的「标签」一组列出它们。
@@ -575,6 +577,7 @@ impl Default for GitState {
             scanned: Arc::default(),
             scan_running: None,
             scan_again: None,
+            worktree_wanted: false,
             ignored_repositories: HashMap::new(),
             tool: SharedGit::default(),
             status: None,
@@ -1244,6 +1247,7 @@ impl App {
             }
             // 改动全部提交后，提交卡片随之收起。
             self.settle_commit_focus();
+            self.open_wanted_worktree_dialog();
             self.request_redraw();
         }
         self.refresh_other_diffs();
