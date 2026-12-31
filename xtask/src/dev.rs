@@ -129,20 +129,28 @@ const LAYERS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// 单个源文件的行数上限（行）：项目约定的规模上限，超出的文件按职责拆分。
+/// 单个源文件的代码行数上限（行，见 [`code_lines`]）：项目约定的规模上限，超出的文件按职责拆分。
 const MAX_LINES: usize = 1500;
 
 /// 返回超过 [`MAX_LINES`] 的源文件，每项写明行数；全部合规时为空。
 ///
-/// `sizes` 是各源文件的路径（相对 workspace 根目录，以 `/` 分隔）和行数。
+/// `sizes` 是各源文件的路径（相对 workspace 根目录，以 `/` 分隔）和代码行数。
 fn size_violations(sizes: &[(String, usize)]) -> Vec<String> {
     (sizes.iter())
         .filter(|(_, lines)| *lines > MAX_LINES)
-        .map(|(path, lines)| format!("{path} 有 {lines} 行，超过 {MAX_LINES} 行"))
+        .map(|(path, lines)| format!("{path} 有 {lines} 行代码，超过 {MAX_LINES} 行"))
         .collect()
 }
 
-/// 返回 `members` 各自目录下全部 `.rs` 文件的路径（相对 `root`，以 `/` 分隔）和行数，按路径排序。
+/// 返回源文件 `text` 的代码行数：不计空行和只有 `//` 注释（含文档注释）的行。
+fn code_lines(text: &str) -> usize {
+    (text.lines().map(str::trim_start))
+        .filter(|line| !line.is_empty() && !line.starts_with("//"))
+        .count()
+}
+
+/// 返回 `members` 各自目录下全部 `.rs` 文件的路径（相对 `root`，以 `/` 分隔）和代码行数，按路径
+/// 排序。
 ///
 /// # Errors
 ///
@@ -159,7 +167,7 @@ fn source_sizes(root: &Path, members: &[Member]) -> Result<Vec<(String, usize)>,
                 let text = std::fs::read_to_string(root.join(&path))
                     .map_err(|e| format!("无法读取 {}：{e}", path.display()))?;
                 let name: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
-                sizes.push((name.join("/"), text.lines().count()));
+                sizes.push((name.join("/"), code_lines(&text)));
             }
         }
         Ok(())

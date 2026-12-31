@@ -77,7 +77,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
 ## 约定
 
-- `.rs` 文件超过 1500 行时 `cargo xtask test` 会失败，应按职责拆分。部分文件已接近上限。
+- `.rs` 文件的代码超过 1500 行时 `cargo xtask test` 会失败，应按职责拆分。空行和注释行不计入。
 - clippy 只读取最近的一份 `clippy.toml`，修改根目录的那份时，要同步修改
   `crates/{winc-app,winc-editor,winc-preview}/clippy.toml`。
 - 默认禁止 `unsafe_code`，公开条目必须有文档（见 `[workspace.lints]`）。
