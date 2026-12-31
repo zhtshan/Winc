@@ -358,7 +358,10 @@ impl App {
                 MenuCommand::ProjectNewTerminal,
                 self.terminal_enabled(),
             )],
-            MenuTarget::ProjectRow(folder) => self.project_row_menu(folder),
+            MenuTarget::ProjectRow(folder) => {
+                let worktrees = self.project_worktree_items(folder);
+                self.project_row_menu(folder, worktrees)
+            }
             MenuTarget::ProjectTerminal(..) => {
                 vec![MenuEntry::Item(MenuCommand::ProjectTerminalRename, true)]
             }
@@ -429,7 +432,9 @@ impl App {
                 // 针对整棵树，附加目录的行上不列出。
                 if path.is_none() {
                     let title = self.hits.project.contains(at.0, at.1);
-                    add_root_items(&mut menu, title);
+                    let root = self.editor.root().filter(|_| title).map(Path::to_path_buf);
+                    let worktrees = root.map(|root| self.project_worktree_items(&root));
+                    add_root_items(&mut menu, title, worktrees.unwrap_or_default());
                 }
                 // 脚本文件：「在终端中打开」之后加「在终端中运行」。
                 let opens = |entry: &MenuEntry| {

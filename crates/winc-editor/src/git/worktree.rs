@@ -59,6 +59,47 @@ pub fn checkout(root: &Path) -> Option<Checkout> {
     Some(Checkout { repo, branch, main })
 }
 
+/// 只读取 `.git` 中的文件，列出工作树 `root` 所在仓库的各个工作树及其签出的内容：主工作树在前，
+/// 其余按目录排列。目录已不存在的不列出；子模块和裸仓库不列出主工作树，除非 `root` 就是。
+///
+/// 路径尽量沿用 `root` 的写法（见 [`crate::respell`]）。
+pub fn checkouts(root: &Path) -> Vec<(PathBuf, Checkout)> {
+    let real = |p: &Path| winc_config::files::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let Some(common) = git_common_dir(root).map(|dir| real(&dir)) else {
+        return Vec::new();
+    };
+    let main = (common.file_name().is_some_and(|name| name == ".git"))
+        .then(|| common.parent().map(Path::to_path_buf))
+        .flatten();
+    let linked = (winc_backend::fs::read_dir(common.join("worktrees")).into_iter())
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let dir = entry.path();
+            let dot = winc_backend::fs::read_to_string(dir.join("gitdir")).ok()?;
+            // 新版 `git` 可能写成相对路径，相对于这条记录所在的目录。
+            let dot = crate::host::resolve(&dir, dot.trim());
+            dot.parent().map(Path::to_path_buf)
+        });
+    let real_root = real(root);
+    let mut paths: Vec<PathBuf> = (linked.chain(main).chain([root.to_path_buf()]))
+        .map(|path| real(&path))
+        .collect();
+    paths.sort();
+    paths.dedup();
+    let mut found: Vec<(PathBuf, Checkout)> = (paths.into_iter())
+        .filter_map(|path| {
+            let checkout = checkout(&path).filter(|c| c.repo == common)?;
+            Some((
+                crate::respell(&path, root, &real_root).unwrap_or(path),
+                checkout,
+            ))
+        })
+        .collect();
+    found.sort_by_key(|(_, checkout)| !checkout.main);
+    found
+}
+
 /// 移除工作树之前的检查结果（[`Git::check_worktree`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WorktreeCheck {

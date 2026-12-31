@@ -182,6 +182,9 @@ impl App {
         if let MenuCommand::StatusPlace(i) = command {
             return Some(self.location_places().get(i).is_some_and(|p| p.current));
         }
+        if let MenuCommand::ProjectWorktree(i) = command {
+            return Some(self.project_worktree_current(i));
+        }
         // 状态栏的缩进、行尾、编码、语言菜单：当前使用的那一种。
         let status_doc = match &self.overlays.context_menu {
             Some(ContextMenu {

@@ -21,6 +21,7 @@ pub(crate) mod location_picker;
 pub(crate) mod log;
 pub(crate) mod merge;
 pub(crate) mod panel;
+mod project_worktrees;
 pub(crate) mod question;
 pub(crate) mod rebase;
 mod refresh;
@@ -418,6 +419,8 @@ pub(crate) struct GitState {
     pub status: Option<Status>,
     /// 读到状态后要打开新建工作树对话框，见 [`App::ask_new_worktree`]。
     worktree_wanted: bool,
+    /// 项目菜单的「切换工作树」列出的各个工作树，弹出菜单时读取。
+    project_worktrees: project_worktrees::ProjectWorktrees,
     /// 本地和远程分支（本地分支在前），与状态一起刷新。
     pub branches: Vec<Branch>,
     /// 当前仓库的各个标签，最近创建的在前；分支选择器的「标签」一组列出它们。
@@ -578,6 +581,7 @@ impl Default for GitState {
             scan_running: None,
             scan_again: None,
             worktree_wanted: false,
+            project_worktrees: Default::default(),
             ignored_repositories: HashMap::new(),
             tool: SharedGit::default(),
             status: None,

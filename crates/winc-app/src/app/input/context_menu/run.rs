@@ -1007,6 +1007,8 @@ impl App {
                     self.ask_rename_recent(project);
                 }
             }
+            MenuCommand::NewWorktree => self.ask_new_worktree(),
+            MenuCommand::ProjectWorktree(i) => self.switch_project_worktree(i),
             MenuCommand::TitleRemoveProject => {
                 if let Some(project) = self.session_path().map(Path::to_path_buf) {
                     self.run_project_command(MenuCommand::ProjectRemove, project);

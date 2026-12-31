@@ -111,7 +111,7 @@ impl Landing {
     /// 工作树 `worktree` 中与 `inside`（相对仓库根目录）对应的目录。
     ///
     /// 要访问文件系统，远端的工作树不能在界面线程上调用。
-    fn find(worktree: &Path, inside: Option<PathBuf>) -> Self {
+    pub(super) fn find(worktree: &Path, inside: Option<PathBuf>) -> Self {
         let folder = inside.as_ref().map(|inside| worktree.join(inside));
         match folder.filter(|folder| winc_backend::fs::is_dir(folder)) {
             Some(folder) => Self {

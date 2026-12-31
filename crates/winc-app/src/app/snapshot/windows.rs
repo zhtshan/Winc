@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::app::input::context_menu::MenuEntry;
+use crate::app::workspace::project_list::ProjectRow;
 use crate::winc::{Request, Winc};
 
 /// 两个窗口：第一个开着 `name` 目录里的 `src/main.rs`，第二个在开始页。
@@ -607,9 +608,9 @@ fn a_worktree_created_from_the_project_menu_joins_the_list() {
     click_project(&mut winc, second, 0);
 
     let app = winc.app(first);
-    let has_item = |app: &App, folder: &Path| {
-        let menu = app.project_row_menu(folder);
-        menu.contains(&MenuEntry::Item(MenuCommand::NewWorktree, true))
+    let has_item = |app: &mut App, folder: &Path| {
+        let items = app.project_worktree_items(folder);
+        items.contains(&MenuEntry::Item(MenuCommand::NewWorktree, true))
     };
     assert!(has_item(app, &b) && !has_item(app, &a.join("src")));
     assert!(has_item(app, &b.join("src")), "仓库的子目录也能新建");
@@ -693,6 +694,31 @@ fn a_worktree_of_a_subfolder_project_opens_the_same_subfolder() {
     assert_eq!(at(&opened), at(&project) + 1);
     assert_eq!(app.project_checkout(&opened), (Some("feat-x"), true));
     assert!(!app.project_checkout(&sibling).1 && !app.project_checkout(&old).1);
+
+    // 从后台项目 `app` 的菜单切换工作树：进入相同位置的子目录；其中没有时打开根目录。
+    let row = app
+        .project_rows()
+        .position(|row| matches!(row, ProjectRow::Project(folder) if folder == project));
+    app.open_project_row_menu(row.unwrap(), false);
+    let mut trees = Vec::new();
+    for (command, _) in menu_commands(app) {
+        if let MenuCommand::ProjectWorktree(i) = command {
+            let label = app.project_worktree_label(i).subtitle.unwrap();
+            trees.push((label, app.project_worktree_current(i), command));
+        }
+    }
+    let labels: Vec<_> = trees.iter().map(|(b, on, _)| (b.as_str(), *on)).collect();
+    assert_eq!(labels, [("main", true), ("feat-x", false), ("old", false)]);
+    app.run_menu_command(trees[1].2);
+    winc.settle_for_test();
+    let shown = winc.shown_for_test();
+    let app = winc.app(shown);
+    assert_eq!(app.editor.root(), Some(opened.as_path()));
+    assert_eq!(
+        app.window_projects().count(),
+        listed.len(),
+        "切回已打开的项目"
+    );
 
     let app = winc.app(main);
     super::git::git_wait(app, |app| app.git.worktrees.len() == 3);

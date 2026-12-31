@@ -411,6 +411,8 @@ pub enum MenuCommand {
     CloseFolder,
     /// 提交视图「⋯」：新建工作树（输入新分支的名字）。
     NewWorktree,
+    /// 项目菜单的「切换工作树」：切换到第几个工作树。
+    ProjectWorktree(usize),
     /// 位置选择器的操作菜单：在当前窗口打开这个位置。
     LocationThisWindow,
     /// 位置选择器的操作菜单：在新窗口打开这个位置。

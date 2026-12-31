@@ -417,6 +417,7 @@ impl App {
                 }
             }
             MenuCommand::StatusPlace(i) => self.location_menu_label(i),
+            MenuCommand::ProjectWorktree(i) => self.project_worktree_label(i),
             MenuCommand::UpdatePluginFromGit => self.plugin_update_menu_label(command.label()),
             MenuCommand::CommitMessage(_) | MenuCommand::CommitCoAuthor(_) => self
                 .compose_menu_label(command)

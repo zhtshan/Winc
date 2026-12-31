@@ -408,20 +408,18 @@ impl App {
         }
     }
 
-    /// 「…」和右键菜单的各项。已经打开的项目不能再在新窗口中打开；不在本机 Git 仓库中的项目不列出
-    /// 新建工作树，Git 模块关闭时也不列出。
-    pub(crate) fn project_row_menu(&self, folder: &Path) -> Vec<MenuEntry> {
+    /// 「…」和右键菜单的各项，`worktrees` 是其中与工作树有关的项（见
+    /// [`App::project_worktree_items`]）。已经打开的项目不能再在新窗口中打开。
+    pub(crate) fn project_row_menu(
+        &self,
+        folder: &Path,
+        worktrees: Vec<MenuEntry>,
+    ) -> Vec<MenuEntry> {
         let view = self.link.projects.iter().find(|v| v.folder == folder);
-        // 项目可以是仓库的子目录，因此逐级向上找。远端目录的查找会阻塞界面线程，不列出。
-        let repository = self.git_enabled()
-            && !winc_backend::is_remote(folder)
-            && winc_editor::git::find_root(folder).is_some();
         let (up, down) = self.project_movable(folder);
         use MenuCommand::*;
         let mut menu = vec![MenuEntry::Item(ProjectNewWindow, view.is_none())];
-        if repository {
-            menu.push(MenuEntry::Item(NewWorktree, true));
-        }
+        menu.extend(worktrees);
         menu.extend([
             MenuEntry::Separator,
             MenuEntry::Item(ProjectMove(ProjectShift::Up), up),
@@ -471,6 +469,7 @@ impl App {
                     self.request_project(ProjectRequest::NewWorktree(from, folder));
                 }
             }
+            MenuCommand::ProjectWorktree(i) => self.switch_project_worktree(i),
             MenuCommand::ProjectMove(shift) => {
                 if let Some(from) = from {
                     self.request_project(ProjectRequest::Move(from, folder, shift));

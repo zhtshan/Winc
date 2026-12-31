@@ -193,7 +193,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::LocationMerge => t!("git-branch-merge-into-current"),
         MenuCommand::LocationRemove => t!("git-location-remove"),
         // 文字来自当时的分支和位置（`App::menu_label`）。
-        MenuCommand::StatusPlace(_) => "",
+        MenuCommand::StatusPlace(_) | MenuCommand::ProjectWorktree(_) => "",
         MenuCommand::LocationPrune => t!("git-location-prune"),
         MenuCommand::LocationForget => t!("git-location-forget"),
         MenuCommand::GitFetch => t!("menu-git-fetch"),

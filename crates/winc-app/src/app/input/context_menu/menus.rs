@@ -354,8 +354,8 @@ pub fn tree_menu(
 }
 
 /// 向根目录的菜单 `menu` 添加针对整棵树的项；`title` 表示菜单弹在项目名称上，另有针对项目的
-/// 相对路径、重命名和移除。
-pub(super) fn add_root_items(menu: &mut Vec<MenuEntry>, title: bool) {
+/// 相对路径、重命名、工作树（`worktrees`）和移除。
+pub(super) fn add_root_items(menu: &mut Vec<MenuEntry>, title: bool, worktrees: Vec<MenuEntry>) {
     use MenuCommand::*;
     use MenuEntry::{Item, Separator};
 
@@ -372,6 +372,11 @@ pub(super) fn add_root_items(menu: &mut Vec<MenuEntry>, title: bool) {
                     Item(ProjectRename, true),
                 ],
             );
+        }
+        if !worktrees.is_empty() {
+            menu.push(Separator);
+            menu.extend(worktrees);
+            menu.push(Separator);
         }
         menu.push(Item(TitleRemoveProject, true));
     }
