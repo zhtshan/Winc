@@ -32,8 +32,8 @@ pub enum ProjectRequest {
     Notice(WindowKey, String),
     /// 从列表中移除项目。
     Remove(WindowKey, PathBuf),
-    /// 关闭系统窗口，含组内的后台项目。
-    CloseWindow(WindowKey),
+    /// 关闭系统窗口，含组内的后台项目；为真时放弃当前项目的修改。
+    CloseWindow(WindowKey, bool),
     /// 调整项目在系统窗口中的顺序。
     Move(WindowKey, PathBuf, ProjectShift),
     /// 关闭项目，仍留在最近列表中。
@@ -135,8 +135,8 @@ impl Winc {
                 let count = self.windows.iter().filter(|s| s.group == group).count();
                 (count > 1).then_some(Request::Detach(key))
             }
-            ProjectRequest::CloseWindow(key) => {
-                self.close_group(key);
+            ProjectRequest::CloseWindow(key, discard) => {
+                self.close_group(key, discard);
                 None
             }
         }
@@ -293,7 +293,7 @@ impl Winc {
 
     /// 关闭系统窗口：先向用户确认组内后台项目中运行的程序。后台项目有需要逐个询问的未保存内容
     /// 时改为切到该项目，由用户处理。
-    fn close_group(&mut self, key: WindowKey) {
+    fn close_group(&mut self, key: WindowKey, discard: bool) {
         let Some(group) = self.slot(key).map(|slot| slot.group) else {
             return;
         };
@@ -310,7 +310,7 @@ impl Winc {
             .flat_map(|slot| slot.app.busy_programs())
             .collect();
         if let Some(app) = self.by_key(key) {
-            app.close_window_group(&busy);
+            app.close_window_group(&busy, discard);
         }
     }
 
@@ -786,7 +786,7 @@ impl Winc {
         let from_window = match event {
             UserEvent::TrafficLightsMoved => true,
             #[cfg(target_os = "macos")]
-            UserEvent::NativeText(_) | UserEvent::LookUp => true,
+            UserEvent::NativeText(_) | UserEvent::LookUp | UserEvent::DirectTouch(_) => true,
             #[cfg(windows)]
             UserEvent::SystemThemeChanged(_)
             | UserEvent::TitleBarNewFile

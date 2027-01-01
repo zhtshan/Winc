@@ -68,6 +68,9 @@ pub struct Shared {
     pub(super) roots: RefCell<Vec<(WindowKey, PathBuf)>>,
     /// 各窗口加入工作区的附加目录；与 `roots` 一同刷新。
     pub(super) extra: RefCell<Vec<(WindowKey, PathBuf)>>,
+    /// SSH 连接由各窗口共用，重试时间和取消操作也按主机共享。
+    pub(super) reconnect:
+        RefCell<std::collections::HashMap<winc_backend::Target, super::reconnect::Retry>>,
     /// 各窗口打开的项目文件；每处理完一个事件刷新一次。
     pub(super) projects: RefCell<Vec<(WindowKey, PathBuf)>>,
     /// 各窗口已打开文档的路径（各窗口文档记录的写法，见 `Editor::document_path`）；每处理完

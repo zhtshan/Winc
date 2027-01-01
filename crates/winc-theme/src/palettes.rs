@@ -34,6 +34,7 @@ pub(super) const DARK_TOKENS: Tokens = Tokens {
         hex(0x73BD79),
     ],
     diff: [None; 3],
+    overrides: custom::Overrides::NONE,
     syntax_extra: [None; EXTRA_SYNTAX_COUNT],
     tinted_tab: true,
     tinted_rows: true,
@@ -97,6 +98,7 @@ pub(super) const LIGHT_TOKENS: Tokens = Tokens {
         hex(0x3E8F48),
     ],
     diff: [None; 3],
+    overrides: custom::Overrides::NONE,
     syntax_extra: [None; EXTRA_SYNTAX_COUNT],
     tinted_tab: true,
     tinted_rows: true,
@@ -133,12 +135,10 @@ pub(super) const LIGHT_TOKENS: Tokens = Tokens {
 };
 
 /// 在「晴空」推算出的配色上改写当前行和相同词的底色。
-pub(super) const fn adjust_light(palette: Palette) -> Palette {
-    Palette {
-        current_line: hex(0xF5F8FE),
-        occurrence: hex(0xEDEBFC),
-        ..palette
-    }
+pub(super) const fn adjust_light(mut palette: Palette) -> Palette {
+    palette.current_line = hex(0xF5F8FE);
+    palette.occurrence = hex(0xEDEBFC);
+    palette
 }
 
 /// 「炭火」：深色主题，炭灰底、比底色浅一档的窗框。
@@ -169,6 +169,7 @@ pub(super) const EMBER_TOKENS: Tokens = Tokens {
         hex(0x629755),
     ],
     diff: [None; 3],
+    overrides: custom::Overrides::NONE,
     syntax_extra: [None; EXTRA_SYNTAX_COUNT],
     tinted_tab: true,
     tinted_rows: true,
@@ -205,12 +206,10 @@ pub(super) const EMBER_TOKENS: Tokens = Tokens {
 };
 
 /// 在「炭火」推算出的配色上改写括号匹配和相同词的底色。
-pub(super) const fn adjust_ember(palette: Palette) -> Palette {
-    Palette {
-        match_brace: hex(0x3B514D),
-        occurrence: hex(0x344134),
-        ..palette
-    }
+pub(super) const fn adjust_ember(mut palette: Palette) -> Palette {
+    palette.match_brace = hex(0x3B514D);
+    palette.occurrence = hex(0x344134);
+    palette
 }
 
 /// 「深夜」：深色主题，编辑区比窗框暗一档（近黑）。
@@ -241,6 +240,7 @@ pub(super) const MIDNIGHT_TOKENS: Tokens = Tokens {
         hex(0x73C991),
     ],
     diff: [None; 3],
+    overrides: custom::Overrides::NONE,
     syntax_extra: [None; EXTRA_SYNTAX_COUNT],
     tinted_tab: false,
     tinted_rows: true,
@@ -303,6 +303,7 @@ pub(super) const PAPER_TOKENS: Tokens = Tokens {
         hex(0x388A34),
     ],
     diff: [None; 3],
+    overrides: custom::Overrides::NONE,
     syntax_extra: [None; EXTRA_SYNTAX_COUNT],
     tinted_tab: false,
     tinted_rows: true,
@@ -366,6 +367,7 @@ pub(super) const VERMILION_TOKENS: Tokens = Tokens {
         hex(0x1A7F37),
     ],
     diff: [None; 3],
+    overrides: custom::Overrides::NONE,
     syntax_extra: [None; EXTRA_SYNTAX_COUNT],
     tinted_tab: false,
     tinted_rows: true,
@@ -429,6 +431,7 @@ pub(super) const DUSK_TOKENS: Tokens = Tokens {
         hex(0x98C379),
     ],
     diff: [None; 3],
+    overrides: custom::Overrides::NONE,
     syntax_extra: [None; EXTRA_SYNTAX_COUNT],
     tinted_tab: false,
     tinted_rows: true,
@@ -492,6 +495,7 @@ pub(super) const MIST_TOKENS: Tokens = Tokens {
         hex(0x50A14F),
     ],
     diff: [None; 3],
+    overrides: custom::Overrides::NONE,
     syntax_extra: [None; EXTRA_SYNTAX_COUNT],
     tinted_tab: false,
     tinted_rows: true,

@@ -5,6 +5,8 @@
 //! 置灰，原因显示在输入框右端（[`FormPlan`]）。`Tab` 焦点在名称以外的部件上时绘制强调色细线，
 //! `git` 执行期间主按钮显示「正在创建…」，`git` 拒绝时原因显示在表单和操作按钮之间。
 
+mod branches;
+
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use cpui_render::{Font, Frame, Rect, Stroke};
@@ -20,26 +22,27 @@ use winc_layout::{
 pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     // 连接、克隆对话框的主按钮随进度换字，按字定宽：宽度变了在这里开始过渡。克隆中按进度最长
     // 的字定宽，百分比变化时按钮不跟着伸缩。
-    let confirm = (app.overlays.form_dialog.as_ref()).and_then(|dialog| match dialog.kind {
-        FormKind::Connect => Some(match app.remote_download_progress() {
-            Some(percent) => t!("workspace-remote-dialog-downloading", percent = percent),
-            None => app.form_plan(dialog).confirm.to_owned(),
-        }),
-        FormKind::PluginGit(ref form) if form.is_registry() && dialog.running.is_some() => {
-            Some(t!("settings-plugin-registry-downloading").to_owned())
+    let confirm = app.overlays.form_dialog.as_ref().and_then(|dialog| {
+        let running = dialog.running.is_some();
+        match &dialog.kind {
+            FormKind::Connect if app.remote_download_progress().is_some() => Some((
+                t!("workspace-remote-dialog-downloading", percent = 100),
+                false,
+            )),
+            FormKind::PluginGit(form) if running && form.is_registry() => {
+                Some((t!("settings-plugin-registry-downloading").to_owned(), true))
+            }
+            FormKind::Clone(_) | FormKind::PluginGit(_) if running => {
+                Some((t!("git-clone-progress", percent = 100), false))
+            }
+            FormKind::Clone(_) => Some((t!("git-clone-button").to_owned(), false)),
+            FormKind::Connect | FormKind::PluginGit(_) => {
+                Some((app.form_plan(dialog).confirm.to_owned(), running))
+            }
+            _ => None,
         }
-        FormKind::Clone(_) | FormKind::PluginGit(_) if dialog.running.is_some() => {
-            Some(t!("git-clone-progress", percent = 100))
-        }
-        FormKind::Clone(_) => Some(t!("git-clone-button").to_owned()),
-        FormKind::PluginGit(_) => Some(app.form_plan(dialog).confirm.to_owned()),
-        _ => None,
     });
-    if let Some(text) = confirm {
-        let spinner = app.overlays.form_dialog.as_ref().is_some_and(|dialog| {
-            dialog.running.is_some()
-                && matches!(&dialog.kind, FormKind::PluginGit(form) if form.is_registry())
-        });
+    if let Some((text, spinner)) = confirm {
         let w = fitted_button_w(frame, app.fonts.ui, &text) + if spinner { 18.0 } else { 0.0 };
         app.track_confirm_width(w.ceil());
     }
@@ -66,6 +69,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         draw_card(app, frame, &layout);
         draw_error(app, frame, &layout);
     });
+    branches::draw(app, frame, layout.branch);
 }
 
 /// 关闭后淡出期间绘制：遮罩和卡片一起淡出。
@@ -115,6 +119,7 @@ fn draw_card(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
     );
     let remote_base = app.branch_remote_base(dialog).map(str::to_owned);
     let (running, focus, keyboard) = (dialog.running.is_some(), dialog.focus, dialog.keyboard);
+    let review = dialog.review_target();
     let empty = dialog.name.text().trim().is_empty();
     let transfer = matches!(dialog.kind, FormKind::Transfer(_));
     let pull = matches!(&dialog.kind, FormKind::Transfer(f) if f.direction == Direction::Pull);
@@ -243,6 +248,11 @@ fn draw_card(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
                 t!("git-push-form-tags"),
                 copy,
                 Some(Cow::Borrowed(t!("git-push-form-tags-hint"))),
+            ),
+            (DialogPart::Checkout, true) => (
+                t!("git-push-form-review"),
+                review,
+                Some(Cow::Borrowed(winc_editor::git::REVIEW_PREFIX)),
             ),
             (DialogPart::Track, true) => (
                 t!("git-push-form-force"),
@@ -575,6 +585,7 @@ fn draw_question(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
         app.form_plan(dialog),
     );
     let running = dialog.running.is_some();
+    let connecting = running && matches!(dialog.kind, FormKind::Connect);
     let remember = dialog.checkout;
     let card = layout.card;
     frame.rounded(card, RADIUS_CARD, p.editor_bg);
@@ -649,7 +660,7 @@ fn draw_question(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
         hover,
     );
     let enabled = plan.enabled && !running;
-    match app.remote_download_progress().filter(|_| running) {
+    match app.remote_download_progress() {
         Some(percent) => {
             let text = t!("workspace-remote-dialog-downloading", percent = percent);
             draw_progress_button(
@@ -659,6 +670,10 @@ fn draw_question(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
                 &text,
                 f32::from(percent) / 100.0,
             );
+        }
+        None if connecting => {
+            draw_busy_pill(app, frame, layout.confirm, plan.confirm);
+            app.keep_page_spinning();
         }
         None => {
             draw_action(

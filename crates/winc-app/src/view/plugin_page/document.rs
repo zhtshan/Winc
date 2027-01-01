@@ -5,7 +5,7 @@ use super::*;
 use crate::app::plugins::code::views::{Paint, Status};
 use crate::app::plugins::pages::DocumentSpec;
 
-/// 选区和查找标记叠在页面图块上的不透明度。
+/// 选区叠在页面图块上的不透明度。
 const MARK_ALPHA: f32 = 0.4;
 /// 纸张的颜色。
 const PAPER: Color = Color::hex(0xffffff);
@@ -33,9 +33,12 @@ pub(super) fn draw(
         .and_then(|_| app.ink_toolbar(paint.doc, id));
     let view = toolbar.as_ref().map(|(v, _)| *v);
     let area = toolbar.map_or(area, |bar| {
-        toolbar::draw(app, frame, (paint.doc, id, paint.keyboard), bar, area, clip)
+        toolbar::draw(app, frame, paint, id, bar, area, clip)
     });
     let clip = area.intersect(clip);
+    app.hits
+        .page_contexts
+        .push((clip, paint.doc, PageContext::Document));
     let scale = frame.scale();
     let p = app.palette.clone();
     let mut picture = false;
@@ -45,9 +48,16 @@ pub(super) fn draw(
         spec,
         (area, clip, scale),
         |r, item| match item {
-            Paint::Page { picture: is } => {
+            Paint::Page {
+                picture: is,
+                background,
+            } => {
                 picture = is;
-                let paper = if is { p.editor_bg } else { PAPER };
+                let paper = match background {
+                    _ if is => p.editor_bg,
+                    Some(color) => color.color(&p),
+                    None => PAPER,
+                };
                 frame.rect_clipped(r.inset(-1., -1.), 0., p.border, clip);
                 frame.rect_clipped(r, 0., paper, clip);
             }
@@ -68,10 +78,8 @@ pub(super) fn draw(
                 // 文字在图块像素里，标记用半透明色叠在上面，字形仍可辨认。
                 let color = if selected {
                     p.selection.alpha(MARK_ALPHA)
-                } else if current {
-                    p.search_current.alpha(MARK_ALPHA)
                 } else {
-                    p.search_match.alpha(MARK_ALPHA)
+                    p.search_overlay(current)
                 };
                 frame.rect_clipped(r, 0., color, clip);
             }
@@ -83,7 +91,7 @@ pub(super) fn draw(
             && !paint.background;
         app.paint_ink(view, frame, (focused, paint.background));
     }
-    let (scroll, max, status) = state.unwrap_or((0., 0., Status::Failed));
+    let ([across, (scroll, max)], status) = state.unwrap_or(([(0., 0.); 2], Status::Failed));
     if !matches!(status, Status::Ready) {
         let label = if let Status::Message(ref message) = status {
             message.as_ref()
@@ -92,7 +100,10 @@ pub(super) fn draw(
         } else {
             t!("plugin-view-failed")
         };
-        ui_text(frame, app, clip.x + 8., clip, label, p.text_dim, clip);
+        let w = frame.measure(Font::ui(app.fonts.ui), label);
+        let x = (clip.x + (clip.w - w) * 0.5).max(clip.x + 12.).round();
+        let row = Rect::new(clip.x, clip.y + (clip.h - 24.).max(0.) * 0.42, clip.w, 24.);
+        ui_text(frame, app, x, row, label, p.text_dim, clip);
     }
     if app.preview_page() == Some(paint.doc) {
         app.preview_errors(paint.doc, id, |r, label| {
@@ -100,10 +111,11 @@ pub(super) fn draw(
             ui_text_small(frame, app, r.x + 8., r, label, p.error, clip);
         });
     }
-    if let Some((thumb, look)) = paint
+    let vertical = paint
         .bars
-        .show(app, Some((id, false)), area, clip, scroll, max)
-    {
+        .show(app, Some((id, false)), area, clip, scroll, max);
+    let horizontal = paint.bars.show_across(app, id, clip, across);
+    for (thumb, look) in [vertical, horizontal].into_iter().flatten() {
         frame.within(clip, |frame| draw_thumb(frame, &p, thumb, look));
     }
 }
