@@ -1,0 +1,232 @@
+# 上游发布正式版后，把它的 tag 合并进 custom，冲突和检查失败交给模型处理，再开 PR 供人工确认。
+# 不改 VERSION，也不发版。
+#
+# 模型能在 resolve job 里执行任意命令，所以该 job 不持有 PAT；publish job 在全新的 runner 上
+# 校验结果后推送，且不运行仓库中的任何代码。
+#
+# 定时任务只从默认分支（dev）运行，本文件需要提交到 dev；脚本取自 custom。
+#
+# 所需配置：
+# - secrets：AI_BASE_URL、AI_API_KEY、AI_MODEL（OpenAI 兼容接口，模型需支持工具调用）。
+# - secrets.SYNC_TOKEN：细粒度 PAT，本仓库的 Contents、Pull requests、Issues、Workflows 读写。
+#   默认的 GITHUB_TOKEN 无权推送上游对工作流文件的修改。
+# - vars.AI_RPM（可选）：每分钟请求上限。
+
+name: Upstream sync
+
+on:
+  schedule:
+    - cron: "0 0,8,16 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "上游 tag（留空则取最新正式版）"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: DEEIX-AI/Winc
+  CARGO_TERM_COLOR: never
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  check:
+    # 只在本 fork 运行。
+    if: github.repository != 'DEEIX-AI/Winc'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+      base: ${{ steps.find.outputs.base }}
+      head: ${{ steps.find.outputs.head }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: custom
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${INPUT_TAG:-$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::无效的 tag：$tag"; exit 1; }
+          git fetch "https://github.com/$UPSTREAM.git" "+refs/tags/$tag:refs/tags/$tag"
+
+          if git merge-base --is-ancestor "$tag" HEAD; then
+            echo "$tag 已在 custom 中"
+          elif [[ -n "$(gh pr list -R "$GITHUB_REPOSITORY" --head "sync/$tag" --state all --json number --jq '.[].number')" ]]; then
+            echo "$tag 已有 PR"
+          elif [[ -z "$INPUT_TAG" && -n "$(gh issue list -R "$GITHUB_REPOSITORY" --state all --search "in:title \"同步上游 $tag 失败\"" --json number --jq '.[].number')" ]]; then
+            echo "$tag 此前失败，手动指定 tag 可重试"
+          else
+            {
+              echo "tag=$tag"
+              echo "base=$(git rev-parse HEAD)"
+              echo "head=$(git rev-parse "$tag^{commit}")"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+  resolve:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      code: ${{ steps.resolve.outputs.code }}
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            zsh fish fonts-dejavu-core fonts-noto-cjk poppler-utils
+
+      # 工具链版本取上游的，取不到时用 custom 的。
+      - name: Install Rust
+        run: |
+          git fetch "https://github.com/$UPSTREAM.git" "+refs/tags/$TAG:refs/tags/$TAG"
+          channel="$(git show "$TAG:rust-toolchain.toml" | sed -n 's/^channel = "\(.*\)"/\1/p')"
+          rustup toolchain install ${channel:+"$channel" -c rustfmt,clippy}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Merge upstream tag
+        run: |
+          # 脚本先复制到仓库外，合并和模型都改不到它。
+          cp .github/scripts/sync-resolve.mjs "$RUNNER_TEMP/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-ff --no-commit "$TAG" || git rev-parse -q --verify MERGE_HEAD
+
+      - name: Resolve and verify
+        id: resolve
+        env:
+          AI_BASE_URL: ${{ secrets.AI_BASE_URL }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_MODEL: ${{ secrets.AI_MODEL }}
+          AI_RPM: ${{ vars.AI_RPM || '0' }}
+          REPORT: ${{ runner.temp }}/out/report.md
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          code=0
+          node "$RUNNER_TEMP/sync-resolve.mjs" || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [[ $code == 0 || $code == 2 || $code == 3 ]]
+
+      - name: Commit and bundle
+        if: steps.resolve.outputs.code == '0' || steps.resolve.outputs.code == '2'
+        env:
+          BASE: ${{ needs.check.outputs.base }}
+        run: |
+          git commit -m "chore: 合并上游 $TAG"
+          git bundle create "$RUNNER_TEMP/out/sync.bundle" HEAD "^$BASE" "^$TAG"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sync
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+
+  publish:
+    needs: [check, resolve]
+    # resolve 超时或失败时也要运行，用于开 issue。
+    if: always() && needs.check.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: sync
+          path: ${{ runner.temp }}/out
+
+      - name: Verify and push
+        id: push
+        if: needs.resolve.result == 'success' && needs.resolve.outputs.code != '3'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          BASE: ${{ needs.check.outputs.base }}
+          HEAD_SHA: ${{ needs.check.outputs.head }}
+        run: |
+          git fetch "https://github.com/$UPSTREAM.git" "+refs/tags/$TAG:refs/tags/$TAG"
+          git fetch "$RUNNER_TEMP/out/sync.bundle" HEAD
+          commit="$(git rev-parse FETCH_HEAD)"
+
+          # 只接受一个以 custom 和上游 tag 为父提交的合并提交。
+          [[ "$(git rev-parse "$commit^@" | tr '\n' ' ')" == "$BASE $HEAD_SHA " ]] \
+            || { echo "::error::合并提交的父提交不符"; exit 1; }
+
+          # .github/ 只能是自动合并的结果或 fork 原有内容。
+          auto="$(git merge-tree --write-tree "$BASE" "$HEAD_SHA" | head -n1)" || true
+          changed="$(git diff --no-renames --name-only "$auto" "$commit" -- .github)"
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            [[ "$(git ls-tree "$commit" -- "$path")" == "$(git ls-tree "$BASE" -- "$path")" ]] \
+              || { echo "::error::.github 下有未经允许的修改：$path"; exit 1; }
+          done <<< "$changed"
+
+          basic="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic $basic" \
+            push "https://github.com/$GITHUB_REPOSITORY.git" "$commit:refs/heads/sync/$TAG"
+
+      - name: Open pull request
+        if: steps.push.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          CODE: ${{ needs.resolve.outputs.code }}
+        run: |
+          draft=()
+          [[ $CODE == 0 ]] || draft=(--draft)
+          {
+            echo "自动合并上游 \`$TAG\`。冲突和修复由模型完成，合并前请审查。"
+            echo
+            echo "- 用 **Create a merge commit** 合并，不要 squash。"
+            echo "- 检查只在 Linux 上运行，macOS 和 Windows 未验证。"
+            echo "- 合并后按 CLAUDE.md 修改 \`VERSION\`、写发版说明并发版。"
+            echo
+            head -c 60000 "$RUNNER_TEMP/out/report.md"
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create -R "$GITHUB_REPOSITORY" --base custom --head "sync/$TAG" \
+            --title "chore: 合并上游 $TAG" --body-file "$RUNNER_TEMP/body.md" "${draft[@]}"
+
+      - name: Report failure
+        if: always() && steps.push.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          {
+            echo "运行记录：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            head -c 60000 "$RUNNER_TEMP/out/report.md" 2>/dev/null || true
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create -R "$GITHUB_REPOSITORY" --title "同步上游 $TAG 失败" \
+            --body-file "$RUNNER_TEMP/issue.md"
