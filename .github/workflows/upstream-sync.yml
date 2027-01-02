@@ -23,6 +23,10 @@ on:
         description: "上游 tag（留空则取最新正式版）"
         type: string
         default: ""
+      ping:
+        description: "只测试模型调用，不做同步"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,9 +42,26 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  ping:
+    if: inputs.ping && github.repository != 'DEEIX-AI/Winc'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: custom
+          persist-credentials: false
+
+      - run: node .github/scripts/sync-resolve.mjs --ping
+        env:
+          AI_BASE_URL: ${{ secrets.AI_BASE_URL }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_MODEL: ${{ secrets.AI_MODEL }}
+          REPORT: ${{ runner.temp }}/report.md
+
   check:
     # 只在本 fork 运行。
-    if: github.repository != 'DEEIX-AI/Winc'
+    if: "!inputs.ping && github.repository != 'DEEIX-AI/Winc'"
     runs-on: ubuntu-24.04
     permissions:
       contents: read

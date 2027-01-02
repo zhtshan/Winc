@@ -186,8 +186,17 @@ const unmerged = () => lines(git("diff", "--name-only", "--diff-filter=U"));
 const hasMarkers = (path) =>
   existsSync(path) && /^(<{7}|>{7}) /m.test(readFileSync(path, "utf8"));
 
+// 只确认接口可用、模型会调用工具，不改动仓库。
+async function ping() {
+  const message = await chat([{ role: "user", content: "调用 bash 工具执行 `echo ok`。" }]);
+  if (!message.tool_calls?.length) throw new Error("接口可用，但模型没有调用工具");
+  console.log("模型调用正常，支持工具调用");
+  return 0;
+}
+
 async function main() {
   if (!AI_API_KEY || !AI_MODEL) throw new Error("缺少 AI_API_KEY 或 AI_MODEL");
+  if (process.argv.includes("--ping")) return ping();
   const head = git("rev-parse", "HEAD");
   const mergeHead = git("rev-parse", "MERGE_HEAD");
   const conflicts = unmerged();
